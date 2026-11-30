@@ -46,4 +46,7 @@ public interface PhotoStorage {
 
     /** Liefert bis zu 100 Vorschauen in der angegebenen Sortierung. */
     PhotoPage loadPage(UUID albumId, int offset, int limit, SortOrder order);
+
+    /** Liest die appverwaltete Vorschau, die zu diesem Album gehört. */
+    byte[] readPreview(UUID albumId, String previewRef);
 }

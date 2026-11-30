@@ -1,0 +1,21 @@
+package de.dhbw.photoalbum.application.usecase;
+
+import de.dhbw.photoalbum.application.PhotoPage;
+import de.dhbw.photoalbum.application.PhotoView;
+import de.dhbw.photoalbum.application.error.PhotoNotFound;
+import de.dhbw.photoalbum.domain.SortOrder;
+import java.util.UUID;
+
+public interface ManagePhotosUseCase {
+    PhotoPage listPhotos(UUID albumId, int offset, int limit, SortOrder order);
+
+    /** Liefert die Vorschaudaten für die abgefragte Referenz. */
+    byte[] readPreview(UUID albumId, String previewRef);
+
+    /** @throws PhotoNotFound wenn das Foto im aktiven Album fehlt */
+    PhotoView editPhotoMetadata(UUID albumId, UUID photoId, String title, String description,
+                                long expectedVersion);
+
+    /** Verschiebt das Foto gemäß ADR-003 in den Papierkorb. */
+    void removePhoto(UUID albumId, UUID photoId, long expectedVersion);
+}
