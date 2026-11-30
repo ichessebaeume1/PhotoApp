@@ -23,7 +23,7 @@ Der JaCoCo-Bericht liegt unter `target/site/jacoco/index.html`. In der IDE läss
 ## Implementierungsstand
 vom 23.11.2026 - Bei neuem Implementierungsstand auch bitte entsprechend ändern.
 
-Beim Start öffnet sich die Swing-Platzhalteroberfläche. In Umgebungen ohne grafische Oberfläche gibt die Anwendung eine Meldung aus. Die Klassen `Album` und `Photo` bilden erste Domänenregeln ab, darunter Albumname, Mengenlimit und Duplikate innerhalb eines Albums. Fotoimport, lokale Speicherung und Papierkorb sind Zielanforderungen.
+Beim Start öffnet sich die Swing-Platzhalteroberfläche. In Umgebungen ohne grafische Oberfläche gibt die Anwendung eine Meldung aus. `Album` und `Photo` bilden die Domänengrundlagen ab. Die Java-Verträge für Anwendungsfälle und Ports stehen zur Verfügung. Die Implementierung von Fotoimport, lokaler Speicherung und Papierkorb folgt in den Folge-Issues.
 
 
 Der Prüfungsumfang umfasst Windows, macOS und Linux. Auf diesen Plattformen führt die CI den Maven-Build mit Java 21 aus. Cloud, Web, Mobile und Videos liegen außerhalb des aktuellen Prüfungsumfangs.

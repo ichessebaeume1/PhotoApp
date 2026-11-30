@@ -52,6 +52,14 @@ Dieses Protokoll hält fest, wie KI bei der Projektarbeit eingesetzt wurde und w
 - **Überprüfung und Reviewstand** Maven-Validierung nach Dokument-/Diagrammänderung;
   erneute Teamprüfung steht aus.
 
+## Issue #20 – Vertragsbasis
+
+- **Aufgabe/Ziel** Die kompilierten Domänen-, Port- und Use-Case-Verträge für #21 bis #23 bereitstellen.
+- **Werkzeug** OpenAI Codex (GPT-6, genaue Modellvariante unbekannt).
+- **Ergebnis** Java-Verträge, benannte Fehler, angepasste Domänentests und aktualisierte Projektdokumentation. [Arbeitsauftrag mit Kontext](docs/ai/prompts/20-vertragsbasis.md).
+- **Übernommen** `ImageFactsInspector`, Versionsprüfung in `Album` und `PhotoView` gemäß dem gemergten Architekturreview #17.
+- **Überprüfung und Reviewstand** Maven-Wrapper mit Java 21 ausgeführt. Die Schnittstellen für Albumsperre, Vorschauzugriff und Papierkorb sind im Teamreview abzustimmen.
+
 ## Vorlage für künftige Einträge
 
 - **Issue oder PR** …

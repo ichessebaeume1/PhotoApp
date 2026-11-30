@@ -2,12 +2,14 @@
 Das Klassendiagramm enthält alle synchronen Methodenaufrufe der Sequenzdiagramme.
 Pfeile mit Ergebnis/Fehler sind Rückgaben, keine aufzurufenden Operationen.
 Actor-Pfeile rufen on*-UI-Methoden auf; die UI stellt Ergebnisse mit show*-Methoden dar.
-Die Diagramme sind Zielentwurf; im Code sind nur die Domänengrundlagen umgesetzt.
+Die Diagramme beschreiben den Zielentwurf. Die Java-Verträge liegen in `application.port` und
+`application.usecase`.
 
 | Port | Vertrag |
 |---|---|
 | AlbumRepository.findById(id) | isolierte Arbeitskopie, Fehler bei unbekannter ID; kein null |
 | AlbumRepository.findAll() | List<AlbumSummary> ohne Bildbytes, auch gelöschte Alben ausfiltern |
+| AlbumRepository.withAlbumLock(id, operation) | Führt die Operation unter exklusiver Albumsperre aus, auch prozessübergreifend |
 | AlbumRepository.save(album) | atomarer JSON-Austausch; Fehler lässt alte Metadaten gültig. Pro Album wird die Sperre vom Laden bis zum Schreiben gehalten. Save prüft keine fachliche Bestätigungsversion. |
 | PhotoStorage.stage(source) | begrenzte, unveränderliche Kopie; bei Fehler eigene Teilkopien verwerfen |
 | PhotoStorage.store(staged) | neue eindeutige Foto-ID, Ablage- und Vorschaureferenz, kein Überschreiben vorhandener Dateien; bei Fehler keine committed neue Datei |
@@ -15,20 +17,22 @@ Die Diagramme sind Zielentwurf; im Code sind nur die Domänengrundlagen umgesetz
 | PhotoStorage.removeStored(stored) | löscht nur noch nicht referenzierte Importdatei; Fehler als Recovery-Aufgabe erfassen |
 | PhotoStorage.moveToTrash(albumId) | Vertrag nach ADR-003: vor Commit alle Originale erhalten; nach Commit `TrashResult(cleanupPending)` zurückgeben |
 | PhotoStorage.loadPage(albumId, offset, limit) | sortierte PhotoPage mit max. 100 Vorschauen, keine Originale im UI-Puffer |
+| PhotoStorage.readPreview(albumId, previewRef) | liest die appverwaltete Vorschau für die UI |
+| PhotoStorage.movePhotoToTrash(albumId, photoId) | Papierkorb-Commit und Bereinigungsstatus für ein einzelnes Foto |
+| TrashStorage | listet Papierkorbeinträge, liefert Fotometadaten und definiert Kopieren für die Wiederherstellung sowie endgültiges Löschen |
 | ImageFactsInspector.inspect(staged) | technische Fakten des unveränderlichen Snapshots liefern (`ImageFacts(sizeBytes, detectedFormat)`); bei Lesefehler technischer Fehler |
 | ImageHasher.sha256(staged) | SHA-256 gestreamt auf genau demselben Snapshot wie ImageFactsInspector/store |
 | DescriptionSuggester.suggest(request) | optional, deaktiviert; vor/nach Guardrails, liefert nur Vorschlag |
 
+AddPhotoCommand bündelt Album-ID, Quellreferenz, Pflichttitel und optionale Beschreibung.
 AlbumSummary: id, name, photoCount, version. PhotoView: id, title, previewRef; einziges
 Foto-Ergebnis für die UI. TrashResult: cleanupPending. StagedImage: opaker Token; Infrastruktur löst ihn
 intern auf einen Pfad auf. StoredPhoto: id, storageRef, previewRef, capturedAt;
 toPhoto(hash, title) erzeugt Photo mit dem vom Use Case geprüften Titel. Die Domäne trimmt
 den Titel außen, normalisiert ihn nach NFC und verlangt 1–100 Unicode-Codepoints.
 Photo.title() liefert den gespeicherten Titel für PhotoView.
-PhotoPage: Liste aus Foto-ID und Vorschaubildreferenz, offset, hasMore; Details in Block 4.
-SourceRef, SuggestionRequest, Suggestion und Fehlerklassen sind im Zielentwurf noch nicht
-vollständig ausmodellierte DTOs. `source` bezeichnet eine neutrale, vom Adapter geprüfte
-Quellreferenz, kein beliebiger vom Agenten übergebener Dateisystempfad.
+PhotoPage: Liste aus PhotoViews, offset, hasMore. SourceRef enthält eine neutrale, vom Adapter
+zu prüfende URI. SuggestionRequest referenziert ein ausdrücklich freigegebenes Foto.
 
 ## Geschäftsregeln: eindeutiger Eigentümer
 - Album: Name; 10.000; Hash-Eindeutigkeit je Album; aktive/gelöschte Zustandsübergänge;
@@ -48,7 +52,6 @@ Quellreferenz, kein beliebiger vom Agenten übergebener Dateisystempfad.
   Sie erhält bei Fotoimport ausschließlich `PhotoView`, nie ein `Photo`-Domänenobjekt.
 
 ## Weitere Pflichtfunktionen im Zielentwurf
-Album erstellen/anzeigen/umbenennen und Foto entfernen werden in Block 4 über eigene
-Anwendungsfälle an AlbumRepository und PhotoStorage angebunden. `Album.rename`,
-`removePhoto`, `sort` und `Photo.editMetadata` sind im Diagramm vorbereitet, noch nicht im
-Gerüst implementiert. Kein Vollständigkeitsanspruch einer fertigen App.
+`ManageAlbumsUseCase`, `ManagePhotosUseCase` und `ManageTrashUseCase` definieren die
+zusätzlichen Einstiege für Albumverwaltung, Vorschauen, Metadaten und Papierkorb. Die
+Ablaufimplementierung bindet diese Verträge an die Speicherports an.

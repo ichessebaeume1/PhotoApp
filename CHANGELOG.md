@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Java-Verträge für Domäne, Anwendungsfälle und Outbound-Ports samt fachlichen Fehlertypen bereitgestellt. (#20)
+
 ### Changed
 - Architekturreview #17 umgesetzt: ImportPolicy entscheidet über ImageFacts, Album besitzt die
   Versionsprüfung beim Löschen, PhotoView/TrashResult und der Konfliktpfad sind modelliert;
