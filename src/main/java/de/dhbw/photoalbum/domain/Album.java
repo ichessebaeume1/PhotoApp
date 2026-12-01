@@ -43,6 +43,9 @@ public final class Album {
 
     public void rename(String newName) {
         String validatedName = validateName(newName);
+        if (name.equals(validatedName)) {
+            return;
+        }
         advanceVersion();
         name = validatedName;
     }
@@ -86,6 +89,9 @@ public final class Album {
 
     public void editDescription(String description) {
         validateDescription(description);
+        if (Objects.equals(this.description, description)) {
+            return;
+        }
         advanceVersion();
         this.description = description;
     }
@@ -105,7 +111,12 @@ public final class Album {
     }
 
     public Photo editPhotoMetadata(UUID photoId, String title, String description) {
-        Photo updated = findPhoto(photoId).editMetadata(title, description);
+        Photo current = findPhoto(photoId);
+        Photo updated = current.editMetadata(title, description);
+        if (current.title().equals(updated.title())
+                && Objects.equals(current.description(), updated.description())) {
+            return current;
+        }
         advanceVersion();
         photosByHash.put(updated.hash(), updated);
         return updated;
@@ -126,6 +137,9 @@ public final class Album {
         List<Photo> sorted = photosByHash.values().stream()
                 .sorted(comparator.thenComparing(Photo::id))
                 .toList();
+        if (sorted.equals(photos())) {
+            return;
+        }
         advanceVersion();
         photosByHash.clear();
         for (Photo photo : sorted) {

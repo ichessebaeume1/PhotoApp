@@ -84,4 +84,42 @@ class AlbumTest {
         assertEquals("Ä", updated.title());
         assertEquals(2, album.version());
     }
+
+    @Test void unchangedAlbumMetadataPreservesVersion() {
+        Album album = new Album(UUID.randomUUID(), "Urlaub");
+        album.rename("  Urlaub  ");
+        album.editDescription(null);
+        assertEquals(0, album.version());
+
+        album.rename("Reise");
+        assertEquals(1, album.version());
+        album.editDescription("Sommer");
+        album.editDescription("Sommer");
+        assertEquals(2, album.version());
+    }
+
+    @Test void normalizedPhotoTitleAndUnchangedDescriptionPreserveVersion() {
+        Album album = new Album(UUID.randomUUID(), "Urlaub");
+        Photo original = photo(1).editMetadata("Ä", "Sommer");
+        album.addPhoto(original);
+
+        assertSame(original, album.editPhotoMetadata(original.id(), "  A\u0308  ", "Sommer"));
+        assertEquals(1, album.version());
+
+        album.editPhotoMetadata(original.id(), "Ä", null);
+        assertEquals(2, album.version());
+    }
+
+    @Test void sortingOnlyAdvancesVersionWhenPhotoOrderChanges() {
+        Photo first = photo(1);
+        Photo second = photo(2);
+        Album album = new Album(UUID.randomUUID(), "Urlaub", null, 7, null,
+                java.util.List.of(second, first));
+        album.sort(SortOrder.ALPHABETICAL);
+        assertEquals(java.util.List.of(first, second), album.photos());
+        assertEquals(8, album.version());
+
+        album.sort(SortOrder.ALPHABETICAL);
+        assertEquals(8, album.version());
+    }
 }
