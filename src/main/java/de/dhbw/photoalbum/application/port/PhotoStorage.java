@@ -1,13 +1,15 @@
 package de.dhbw.photoalbum.application.port;
 
 import de.dhbw.photoalbum.application.PhotoPage;
+import de.dhbw.photoalbum.application.PhotoPageRequest;
 import de.dhbw.photoalbum.application.SourceRef;
 import de.dhbw.photoalbum.application.StagedImage;
 import de.dhbw.photoalbum.application.StoredPhoto;
 import de.dhbw.photoalbum.application.TrashResult;
 import de.dhbw.photoalbum.application.error.StorageError;
-import de.dhbw.photoalbum.domain.SortOrder;
 import de.dhbw.photoalbum.domain.ImportPolicy;
+import de.dhbw.photoalbum.domain.SortOrder;
+import de.dhbw.photoalbum.domain.ValidationError;
 import java.util.UUID;
 
 /** Fehler des Speichers werden als {@link StorageError} gemeldet. */
@@ -44,8 +46,16 @@ public interface PhotoStorage {
         return loadPage(albumId, offset, limit, SortOrder.NEWEST_FIRST);
     }
 
-    /** Liefert bis zu 100 Vorschauen in der angegebenen Sortierung. */
-    PhotoPage loadPage(UUID albumId, int offset, int limit, SortOrder order);
+    /** @throws ValidationError bei negativem Offset oder einem Limit außerhalb von 0 bis 100 */
+    default PhotoPage loadPage(UUID albumId, int offset, int limit, SortOrder order) {
+        return loadPage(albumId, new PhotoPageRequest(offset, limit), order);
+    }
+
+    /**
+     * Liefert Vorschauen für den geprüften Ausschnitt in der angegebenen Sortierung.
+     * Bei Limit 0 ist die Seite leer. hasMore gibt an, ob ab dem Offset noch Fotos vorliegen.
+     */
+    PhotoPage loadPage(UUID albumId, PhotoPageRequest request, SortOrder order);
 
     /** Liest die appverwaltete Vorschau, die zu diesem Album gehört. */
     byte[] readPreview(UUID albumId, String previewRef);

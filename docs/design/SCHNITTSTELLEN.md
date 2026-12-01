@@ -16,7 +16,7 @@ Die Diagramme beschreiben den Zielentwurf. Die Java-Verträge liegen in `applica
 | PhotoStorage.discardStage(staged) | idempotent, Fehler werden für spätere Bereinigung erfasst, kein Fehler nach außen |
 | PhotoStorage.removeStored(stored) | löscht nur noch nicht referenzierte Importdatei; Fehler als Recovery-Aufgabe erfassen |
 | PhotoStorage.moveToTrash(albumId) | Vertrag nach ADR-003: vor Commit alle Originale erhalten; nach Commit `TrashResult(cleanupPending)` zurückgeben |
-| PhotoStorage.loadPage(albumId, offset, limit) | sortierte PhotoPage mit max. 100 Vorschauen, keine Originale im UI-Puffer |
+| PhotoStorage.loadPage(albumId, offset, limit) | sortierte PhotoPage ohne Originalbilddaten. PhotoPageRequest prüft Offset ab 0 und Limit von 0 bis 100. Ungültige Werte führen zu ValidationError. Bei Limit 0 ist die Seite leer, hasMore zeigt weitere Fotos ab dem Offset an. |
 | PhotoStorage.readPreview(albumId, previewRef) | liest die appverwaltete Vorschau für die UI |
 | PhotoStorage.movePhotoToTrash(albumId, photoId) | Papierkorb-Commit und Bereinigungsstatus für ein einzelnes Foto |
 | TrashStorage | listet Papierkorbeinträge, liefert Fotometadaten und definiert Kopieren für die Wiederherstellung sowie endgültiges Löschen |
