@@ -1,6 +1,6 @@
 # Architektur und Entwurf – Block 3
 Status: Entwurf für Teamreview · Grundlage: [Anforderungen](REQUIREMENTS.md) und Projektbeschreibung §8.
-Die Diagramme beschreiben den Zielentwurf; der Java-Code ist erst das Block-3-Gerüst.
+Die Diagramme beschreiben die Abläufe und Komponenten des Zielentwurfs.
 
 ## 1. Rahmen und Schichten
 Verbindlich aus euren Angaben: **10.000 Fotos pro Album**, 50 MB je Datei, Albumname 1–50
@@ -82,7 +82,8 @@ Der Agent „Fotos aufräumen“ hat maximal vier Tools mit Freigabeprüfung im 
 nicht nur im Prompt: [KI-Entwurf/Tool-Liste](docs/design/KI.md), [ADR-004](docs/adr/ADR-004-ki.md).
 
 ## 6. Stand und offene Entscheidungen
-Implementiert sind die Swing-Platzhalteroberfläche sowie `Album` und `Photo` mit ersten
-Domänenregeln. Use Cases, Ports und Dateisystemadapter sind Zielentwurf. Die noch zu
+Vorhanden sind die Swing-Platzhalteroberfläche, die Domänenklassen und die Java-Verträge für
+Use Cases, Ports und fachliche Fehler (#20). Die Ablaufimplementierung und Dateisystemadapter
+folgen in #21 bis #23. Die noch zu
 bestätigenden Annahmen und offenen Entwurfsfragen stehen unter
 [Offene Entscheidungen](docs/design/OFFENE_ENTSCHEIDUNGEN.md). Das Teamreview steht aus.
