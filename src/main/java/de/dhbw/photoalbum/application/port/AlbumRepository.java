@@ -19,6 +19,12 @@ public interface AlbumRepository {
     /** Liefert ausschließlich aktive Alben ohne Bilddaten. */
     List<AlbumSummary> findAll();
 
+    /**
+     * Serialisiert Namensprüfung und -änderung über alle Alben hinweg, auch zwischen
+     * mehreren Prozessen. Aufrufer halten diese Sperre bis nach dem Speichern.
+     */
+    <T> T withAlbumNameLock(Supplier<T> operation);
+
     /** Hält die exklusive Albumsperre über die gesamte Operation, auch prozessübergreifend. */
     <T> T withAlbumLock(UUID albumId, Supplier<T> operation);
 

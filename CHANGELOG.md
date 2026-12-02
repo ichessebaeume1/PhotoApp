@@ -3,6 +3,9 @@
 ## [Unreleased]
 
 ### Added
+- Fachliche Album-/Fotoregeln und Anwendungsfälle für Albumverwaltung, Fotoimport,
+  Vorschauen, Metadaten, Entfernen und Löschen gemäß Issue #21 implementiert.
+- Unit-Tests für Anwendungsservices mit In-Memory-Repository und Foto-Storage-Stubs ergänzt.
 - Java-Verträge für Domäne, Anwendungsfälle und Outbound-Ports samt fachlichen Fehlertypen bereitgestellt. (#20)
 
 ### Changed

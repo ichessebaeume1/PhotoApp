@@ -10,6 +10,6 @@ public record StoredPhoto(UUID id, String storageRef, String previewRef, Instant
     }
 
     public Photo toPhoto(String hash, String title, String description) {
-        return new Photo(id, hash, storageRef, capturedAt, title, description);
+        return new Photo(id, hash, storageRef, capturedAt, title, description, previewRef);
     }
 }
