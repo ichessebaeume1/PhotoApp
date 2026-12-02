@@ -9,6 +9,7 @@ Die Diagramme beschreiben den Zielentwurf. Die Java-Verträge liegen in `applica
 |---|---|
 | AlbumRepository.findById(id) | isolierte Arbeitskopie, Fehler bei unbekannter ID; kein null |
 | AlbumRepository.findAll() | List<AlbumSummary> ohne Bildbytes, auch gelöschte Alben ausfiltern |
+| AlbumRepository.withAlbumNameLock(operation) | Serialisiert Namensprüfung und -änderung über alle Alben hinweg, auch prozessübergreifend; Sperre bis nach `save` halten |
 | AlbumRepository.withAlbumLock(id, operation) | Führt die Operation unter exklusiver Albumsperre aus, auch prozessübergreifend |
 | AlbumRepository.save(album) | atomarer JSON-Austausch; Fehler lässt alte Metadaten gültig. Pro Album wird die Sperre vom Laden bis zum Schreiben gehalten. Save prüft keine fachliche Bestätigungsversion. |
 | PhotoStorage.stage(source) | begrenzte, unveränderliche Kopie; bei Fehler eigene Teilkopien verwerfen |

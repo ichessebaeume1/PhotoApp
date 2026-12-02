@@ -3,6 +3,7 @@ package de.dhbw.photoalbum.application;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.dhbw.photoalbum.application.error.AlbumNotFound;
 import de.dhbw.photoalbum.application.error.StorageError;
@@ -12,7 +13,15 @@ import de.dhbw.photoalbum.domain.VersionConflict;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 class AlbumApplicationServiceTest {
@@ -39,6 +48,38 @@ class AlbumApplicationServiceTest {
                 () -> service.renameAlbum(created.summary().id(), "Neu", 4));
         assertEquals("Alt", service.getAlbum(created.summary().id()).summary().name());
         assertEquals(0, service.getAlbum(created.summary().id()).summary().version());
+    }
+
+    @Test
+    void concurrentCreateAndRenameCannotClaimTheSameAlbumName() throws Exception {
+        AlbumDetails existing = service.createAlbum("Start", null);
+        albums.requireNameLockForWrites = true;
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<String> create = executor.submit(() -> {
+                ready.countDown();
+                start.await();
+                return service.createAlbum("Reise", null).summary().name();
+            });
+            Future<String> rename = executor.submit(() -> {
+                ready.countDown();
+                start.await();
+                return service.renameAlbum(existing.summary().id(), "Reise",
+                        existing.summary().version()).summary().name();
+            });
+
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+            Set<String> resultNames = new HashSet<>(List.of(
+                    create.get(5, TimeUnit.SECONDS), rename.get(5, TimeUnit.SECONDS)));
+
+            assertEquals(Set.of("Reise", "Reise1"), resultNames);
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+        }
     }
 
     @Test

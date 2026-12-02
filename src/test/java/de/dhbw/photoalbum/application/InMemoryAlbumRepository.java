@@ -14,7 +14,10 @@ import java.util.function.Supplier;
 final class InMemoryAlbumRepository implements AlbumRepository {
     private final Map<UUID, Album> stored = new HashMap<>();
     private final Map<UUID, Object> locks = new HashMap<>();
+    private final Object albumNameLock = new Object();
+    private final ThreadLocal<Boolean> nameLockHeld = ThreadLocal.withInitial(() -> false);
     boolean failNextSave;
+    boolean requireNameLockForWrites;
 
     @Override
     public synchronized Album findById(UUID albumId) {
@@ -27,6 +30,7 @@ final class InMemoryAlbumRepository implements AlbumRepository {
 
     @Override
     public synchronized List<AlbumSummary> findAll() {
+        requireNameLockWhenConfigured();
         List<AlbumSummary> result = new ArrayList<>();
         for (Album album : stored.values()) {
             if (album.deletedAt() == null) {
@@ -34,6 +38,19 @@ final class InMemoryAlbumRepository implements AlbumRepository {
             }
         }
         return List.copyOf(result);
+    }
+
+    @Override
+    public <T> T withAlbumNameLock(Supplier<T> operation) {
+        synchronized (albumNameLock) {
+            boolean previousValue = nameLockHeld.get();
+            nameLockHeld.set(true);
+            try {
+                return operation.get();
+            } finally {
+                nameLockHeld.set(previousValue);
+            }
+        }
     }
 
     @Override
@@ -49,11 +66,18 @@ final class InMemoryAlbumRepository implements AlbumRepository {
 
     @Override
     public synchronized void save(Album album) {
+        requireNameLockWhenConfigured();
         if (failNextSave) {
             failNextSave = false;
             throw new PersistenceError("Speichern fehlgeschlagen.");
         }
         stored.put(album.id(), copy(album));
+    }
+
+    private void requireNameLockWhenConfigured() {
+        if (requireNameLockForWrites && !nameLockHeld.get()) {
+            throw new AssertionError("Album names must be read and written under the shared name lock.");
+        }
     }
 
     private static Album copy(Album album) {

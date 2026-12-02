@@ -21,7 +21,7 @@ Composition Root außerhalb der fachlichen UI. Siehe [ADR-001](docs/adr/ADR-001-
 | Album, Photo | Albumname, Kapazität, albumlokale Hash-Eindeutigkeit; Fotoidentität, Ablage-/Vorschaureferenzen und Metadaten |
 | AddPhotoUseCase | Import: Snapshot, Validieren, Hash, Regelprüfung, Kopieren, Metadaten speichern |
 | DeleteAlbumUseCase | Vorschau, Bestätigung, zuerst Löschstatus speichern, dann Papierkorb |
-| AlbumRepository | `findById`, `findAll`, `save`; `AlbumSummary` für Übersicht, keine Bilddaten |
+| AlbumRepository | `findById`, `findAll`, `save`; repository-weite Namenssperre für atomare Eindeutigkeitsprüfung; `AlbumSummary` ohne Bilddaten |
 | PhotoStorage | unveränderlicher Import-Snapshot, Ablage, seitenweise Vorschaubilder, sicherer Papierkorb |
 | ImageFactsInspector | **Port** für technische Fakten aus einem Snapshot; FileImageFactsInspector ermittelt Größe und erkanntes Format |
 | ImageHasher | SHA-256 des validierten Snapshots; Adapter Sha256ImageHasher |

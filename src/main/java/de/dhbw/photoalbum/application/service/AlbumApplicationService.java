@@ -39,10 +39,12 @@ public final class AlbumApplicationService implements ManageAlbumsUseCase, Delet
         String normalizedName = Album.validateAndNormalizeName(name);
         String normalizedDescription = Album.validateAndNormalizeDescription(description);
         UUID id = UUID.randomUUID();
-        String uniqueName = uniqueName(normalizedName, id);
-        Album album = new Album(id, uniqueName, normalizedDescription, 0, null, List.of());
-        albums.save(album);
-        return details(album);
+        return albums.withAlbumNameLock(() -> {
+            String uniqueName = uniqueName(normalizedName, id);
+            Album album = new Album(id, uniqueName, normalizedDescription, 0, null, List.of());
+            albums.save(album);
+            return details(album);
+        });
     }
 
     @Override
@@ -59,15 +61,17 @@ public final class AlbumApplicationService implements ManageAlbumsUseCase, Delet
     public AlbumDetails renameAlbum(UUID albumId, String name, long expectedVersion) {
         String normalizedName = Album.validateAndNormalizeName(name);
         return albums.withAlbumLock(requireId(albumId), () -> {
-            Album album = findActiveAlbum(albumId);
-            album.requireVersion(expectedVersion);
-            String uniqueName = uniqueName(normalizedName, albumId);
-            long previousVersion = album.version();
-            album.rename(uniqueName);
-            if (album.version() != previousVersion) {
-                albums.save(album);
-            }
-            return details(album);
+            return albums.withAlbumNameLock(() -> {
+                Album album = findActiveAlbum(albumId);
+                album.requireVersion(expectedVersion);
+                String uniqueName = uniqueName(normalizedName, albumId);
+                long previousVersion = album.version();
+                album.rename(uniqueName);
+                if (album.version() != previousVersion) {
+                    albums.save(album);
+                }
+                return details(album);
+            });
         });
     }
 
