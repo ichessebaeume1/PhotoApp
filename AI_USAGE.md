@@ -60,6 +60,21 @@ Dieses Protokoll hält fest, wie KI bei der Projektarbeit eingesetzt wurde und w
 - **Übernommen** `ImageFactsInspector`, Versionsprüfung in `Album` und `PhotoView` gemäß dem gemergten Architekturreview #17.
 - **Überprüfung und Reviewstand** Maven-Wrapper mit Java 21 ausgeführt. Die Schnittstellen für Albumsperre, Vorschauzugriff und Papierkorb sind im Teamreview abzustimmen.
 
+## Issue #21 – Domänenlogik und Anwendungsfälle
+
+- **Aufgabe/Ziel** Geschäftsregeln aus `REQUIREMENTS.md` in `domain` erzwingen und die
+  Anwendungsfall-Verträge aus #20 ausschließlich über ihre Repository-/Storage-Ports umsetzen.
+  [Arbeitsauftrag und Scope](docs/ai/prompts/21-domain-application.md).
+- **Werkzeug und Modell** Copilot SDK in VS Code; genaue Modellvariante nicht ausgewiesen.
+- **Ergebnis** Album- und Fotoregeln inklusive Unicode-Normalisierung, Versionsführung und
+  Soft-Delete; Services für Albumverwaltung/Löschen und Fotoimport/-verwaltung; fokussierte
+  Anwendungsservicetests mit In-Memory-Stubs.
+- **Kritische Bewertung und Abgrenzung** Storage- und Repository-Adapter sind nicht Teil dieses
+  Issues und bleiben aus der Domäne sowie den Services heraus. Wiederherstellung und persistenter
+  Papierkorb benötigen die Folge-Ports/Adapter. Ein Import wird vor dem Metadaten-Commit bereinigt;
+  ein fehlgeschlagener Papierkorb-Commit stellt den gespeicherten aktiven Zustand wieder her.
+- **Überprüfung und Reviewstand** `mvnw clean verify` lokal ausgeführt; Teamreview ausstehend.
+
 ## Vorlage für künftige Einträge
 
 - **Issue oder PR** …

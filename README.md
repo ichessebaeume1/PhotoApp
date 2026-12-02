@@ -21,19 +21,20 @@ cd PhotoApp
 Der JaCoCo-Bericht liegt unter `target/site/jacoco/index.html`. In der IDE lässt sich die `pom.xml` als Maven-Projekt mit Java 21 öffnen.
 
 ## Implementierungsstand
-vom 23.11.2026 - Bei neuem Implementierungsstand auch bitte entsprechend ändern.
+vom 02.12.2026
 
-Beim Start öffnet sich die Swing-Platzhalteroberfläche. In Umgebungen ohne grafische Oberfläche gibt die Anwendung eine Meldung aus. `Album` und `Photo` bilden die Domänengrundlagen ab. Die Java-Verträge für Anwendungsfälle und Ports stehen zur Verfügung. Die Implementierung von Fotoimport, lokaler Speicherung und Papierkorb folgt in den Folge-Issues.
+Beim Start öffnet sich die Swing-Platzhalteroberfläche. In Umgebungen ohne grafische Oberfläche gibt die Anwendung eine Meldung aus. `Album` und `Photo` erzwingen die fachlichen Regeln; das Album versioniert erfolgreiche Zustandsänderungen. Die Anwendungsservices implementieren Albumverwaltung, Fotoimport, Vorschauzugriff, Metadatenänderungen sowie das Entfernen und Löschen über die Ports. Dateisystem-Persistenz, konkrete Storage-Adapter und Papierkorb-Wiederherstellung sind noch nicht implementiert.
 
 
 Der Prüfungsumfang umfasst Windows, macOS und Linux. Auf diesen Plattformen führt die CI den Maven-Build mit Java 21 aus. Cloud, Web, Mobile und Videos liegen außerhalb des aktuellen Prüfungsumfangs.
 
 | Pfad | Inhalt |
 |---|---|
-| `src/main/java/de/dhbw/photoalbum/domain` | Domänenklassen `Album` und `Photo` |
+| `src/main/java/de/dhbw/photoalbum/domain` | Domänenklassen und fachliche Regeln für Alben, Fotos und Import |
+| `src/main/java/de/dhbw/photoalbum/application` | Anwendungsfälle, Ports, DTOs und Services |
 | `src/main/java/de/dhbw/photoalbum/ui` | Swing-Platzhalter in `Main` |
-| `src/main/java/de/dhbw/photoalbum/application` und `infrastructure` | Paketgerüst für Anwendungsfälle und Dateisystem-Anbindung |
-| `src/test/java` | Domänentests |
+| `src/main/java/de/dhbw/photoalbum/infrastructure` | Paketgerüst für Dateisystem-Anbindung |
+| `src/test/java` | Domänen- und Anwendungsservicetests mit In-Memory-Stubs |
 | `docs/` | Architekturentscheidungen, UML-Diagramme und Entwurfsdetails |
 
 ## Projektdokumentation

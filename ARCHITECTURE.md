@@ -18,7 +18,7 @@ Composition Root außerhalb der fachlichen UI. Siehe [ADR-001](docs/adr/ADR-001-
 ## 2. Komponenten und Regeln
 | Komponente | Verantwortung |
 |---|---|
-| Album, Photo | Albumname, Kapazität, albumlokale Hash-Eindeutigkeit; Fotoidentität und Metadaten |
+| Album, Photo | Albumname, Kapazität, albumlokale Hash-Eindeutigkeit; Fotoidentität, Ablage-/Vorschaureferenzen und Metadaten |
 | AddPhotoUseCase | Import: Snapshot, Validieren, Hash, Regelprüfung, Kopieren, Metadaten speichern |
 | DeleteAlbumUseCase | Vorschau, Bestätigung, zuerst Löschstatus speichern, dann Papierkorb |
 | AlbumRepository | `findById`, `findAll`, `save`; `AlbumSummary` für Übersicht, keine Bilddaten |
@@ -82,8 +82,10 @@ Der Agent „Fotos aufräumen“ hat maximal vier Tools mit Freigabeprüfung im 
 nicht nur im Prompt: [KI-Entwurf/Tool-Liste](docs/design/KI.md), [ADR-004](docs/adr/ADR-004-ki.md).
 
 ## 6. Stand und offene Entscheidungen
-Vorhanden sind die Swing-Platzhalteroberfläche, die Domänenklassen und die Java-Verträge für
-Use Cases, Ports und fachliche Fehler (#20). Die Ablaufimplementierung und Dateisystemadapter
-folgen in #21 bis #23. Die noch zu
+Vorhanden sind die Swing-Platzhalteroberfläche, die fachlichen Album-/Fotoregeln und die
+Anwendungsservices für Albumverwaltung, Fotoimport, Vorschauen, Metadaten, Entfernen und
+Albumlöschung (#21). Services arbeiten ausschließlich gegen die Verträge für Use Cases, Ports
+und fachliche Fehler (#20). Dateisystemadapter, persistente Speicherung und
+Papierkorb-Wiederherstellung folgen in den nächsten Issues. Die noch zu
 bestätigenden Annahmen und offenen Entwurfsfragen stehen unter
 [Offene Entscheidungen](docs/design/OFFENE_ENTSCHEIDUNGEN.md). Das Teamreview steht aus.

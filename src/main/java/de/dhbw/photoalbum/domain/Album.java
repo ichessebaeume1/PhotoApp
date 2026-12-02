@@ -1,11 +1,13 @@
 package de.dhbw.photoalbum.domain;
 
+import java.text.Normalizer;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /** Albumzustand und fachliche Invarianten für seine aktiven Fotos. */
@@ -32,17 +34,17 @@ public final class Album {
         }
         this.version = version;
         this.deletedAt = deletedAt;
-        this.name = validateName(name);
-        validateDescription(description);
-        this.description = description;
+        this.name = validateAndNormalizeName(name);
+        this.description = validateAndNormalizeDescription(description);
         for (Photo photo : photos) {
-            validateNewPhoto(photo);
+            validatePersistedPhoto(photo);
             insertPhoto(photo);
         }
     }
 
     public void rename(String newName) {
-        String validatedName = validateName(newName);
+        ensureActive();
+        String validatedName = validateAndNormalizeName(newName);
         if (name.equals(validatedName)) {
             return;
         }
@@ -50,17 +52,19 @@ public final class Album {
         name = validatedName;
     }
 
-    private static String validateName(String newName) {
-        String trimmedName = newName == null ? "" : newName.strip();
-        if (trimmedName.isEmpty() || trimmedName.codePointCount(0, trimmedName.length()) > 50) {
+    public static String validateAndNormalizeName(String newName) {
+        String normalizedName = Normalizer.normalize(
+                newName == null ? "" : newName.strip(), Normalizer.Form.NFC);
+        if (normalizedName.isEmpty() || normalizedName.codePointCount(0, normalizedName.length()) > 50) {
             throw new ValidationError("Der Albumname braucht 1 bis 50 Zeichen und darf nicht nur aus Leerzeichen bestehen.");
         }
-        return trimmedName;
+        return normalizedName;
     }
 
     public void checkCanAdd(String hash) {
-        Objects.requireNonNull(hash, "Hash fehlt");
-        if (photosByHash.containsKey(hash.toLowerCase(java.util.Locale.ROOT))) {
+        ensureActive();
+        String validatedHash = Photo.validateAndNormalizeHash(hash);
+        if (photosByHash.containsKey(validatedHash)) {
             throw new DuplicatePhoto("Dieses Foto ist bereits im Album.");
         }
         if (photosByHash.size() >= MAX_PHOTOS) {
@@ -75,8 +79,26 @@ public final class Album {
     }
 
     private void validateNewPhoto(Photo photo) {
-        Objects.requireNonNull(photo, "Foto fehlt");
+        if (photo == null) {
+            throw new ValidationError("Foto fehlt.");
+        }
         checkCanAdd(photo.hash());
+        if (photoIds.contains(photo.id())) {
+            throw new ValidationError("Foto-ID bereits im Album.");
+        }
+    }
+
+    private void validatePersistedPhoto(Photo photo) {
+        if (photo == null) {
+            throw new ValidationError("Foto fehlt.");
+        }
+        Photo.validateAndNormalizeHash(photo.hash());
+        if (photosByHash.containsKey(photo.hash())) {
+            throw new DuplicatePhoto("Dieses Foto ist bereits im Album.");
+        }
+        if (photosByHash.size() >= MAX_PHOTOS) {
+            throw new AlbumFull("Ein Album darf höchstens 10.000 Fotos enthalten.");
+        }
         if (photoIds.contains(photo.id())) {
             throw new ValidationError("Foto-ID bereits im Album.");
         }
@@ -88,30 +110,67 @@ public final class Album {
     }
 
     public void editDescription(String description) {
-        validateDescription(description);
-        if (Objects.equals(this.description, description)) {
+        ensureActive();
+        String validatedDescription = validateAndNormalizeDescription(description);
+        if (Objects.equals(this.description, validatedDescription)) {
             return;
         }
         advanceVersion();
-        this.description = description;
+        this.description = validatedDescription;
     }
 
-    private static void validateDescription(String description) {
-        if (description != null && description.codePointCount(0, description.length()) > 500) {
+    public static String validateAndNormalizeDescription(String description) {
+        if (description == null) {
+            return null;
+        }
+        String normalizedDescription = Normalizer.normalize(description, Normalizer.Form.NFC);
+        if (normalizedDescription.codePointCount(0, normalizedDescription.length()) > 500) {
             throw new ValidationError("Die Albumbeschreibung darf höchstens 500 Zeichen enthalten.");
         }
+        return normalizedDescription;
     }
 
     public Photo removePhoto(UUID photoId) {
-        Photo photo = findPhoto(photoId);
+        ensureActive();
+        Photo photo = findPhotoById(photoId)
+                .orElseThrow(() -> new ValidationError("Das Foto ist nicht im Album."));
         advanceVersion();
         photosByHash.remove(photo.hash());
         photoIds.remove(photo.id());
         return photo;
     }
 
+    public int photoIndex(UUID photoId) {
+        List<Photo> currentPhotos = photos();
+        for (int index = 0; index < currentPhotos.size(); index++) {
+            if (currentPhotos.get(index).id().equals(photoId)) {
+                return index;
+            }
+        }
+        throw new ValidationError("Das Foto ist nicht im Album.");
+    }
+
+    /** Stellt nach einem fehlgeschlagenen Papierkorb-Commit den ursprünglichen Zustand wieder her. */
+    public void restorePhoto(Photo photo, int index) {
+        ensureActive();
+        if (photo == null || index < 0 || index > photosByHash.size()) {
+            throw new ValidationError("Das Foto kann nicht an seiner ursprünglichen Position wiederhergestellt werden.");
+        }
+        validateNewPhoto(photo);
+        List<Photo> restored = new java.util.ArrayList<>(photos());
+        restored.add(index, photo);
+        advanceVersion();
+        photosByHash.clear();
+        photoIds.clear();
+        for (Photo restoredPhoto : restored) {
+            insertPhoto(restoredPhoto);
+        }
+    }
+
     public Photo editPhotoMetadata(UUID photoId, String title, String description) {
-        Photo current = findPhoto(photoId);
+        ensureActive();
+        Photo current = findPhotoById(photoId)
+                .orElseThrow(() -> new ValidationError("Das Foto ist nicht im Album."));
         Photo updated = current.editMetadata(title, description);
         if (current.title().equals(updated.title())
                 && Objects.equals(current.description(), updated.description())) {
@@ -122,14 +181,20 @@ public final class Album {
         return updated;
     }
 
-    private Photo findPhoto(UUID photoId) {
+    public Optional<Photo> findPhotoById(UUID photoId) {
+        if (photoId == null) {
+            return Optional.empty();
+        }
         return photosByHash.values().stream()
                 .filter(candidate -> candidate.id().equals(photoId))
-                .findFirst()
-                .orElseThrow(() -> new ValidationError("Das Foto ist nicht im Album."));
+                .findFirst();
     }
 
     public void sort(SortOrder order) {
+        ensureActive();
+        if (order == null) {
+            throw new ValidationError("Die Sortierung fehlt.");
+        }
         Comparator<Photo> comparator = switch (order) {
             case NEWEST_FIRST -> Comparator.comparing(Photo::capturedAt).reversed();
             case ALPHABETICAL -> Comparator.comparing(Photo::title, String.CASE_INSENSITIVE_ORDER);
@@ -148,9 +213,7 @@ public final class Album {
     }
 
     public void markAsDeleted(Instant at, long expectedVersion) {
-        if (version != expectedVersion) {
-            throw new VersionConflict("Das Album wurde geändert. Bitte bestätige das Löschen erneut.");
-        }
+        requireVersion(expectedVersion);
         if (deletedAt != null) {
             throw new ValidationError("Das Album ist bereits als gelöscht markiert.");
         }
@@ -167,6 +230,18 @@ public final class Album {
         }
         advanceVersion();
         deletedAt = null;
+    }
+
+    public void requireVersion(long expectedVersion) {
+        if (version != expectedVersion) {
+            throw new VersionConflict("Das Album wurde geändert. Bitte bestätige die Aktion erneut.");
+        }
+    }
+
+    public void ensureActive() {
+        if (deletedAt != null) {
+            throw new ValidationError("Das Album ist gelöscht und kann nicht bearbeitet werden.");
+        }
     }
 
     private void advanceVersion() {
