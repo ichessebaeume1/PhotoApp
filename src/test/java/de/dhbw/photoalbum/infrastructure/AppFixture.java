@@ -53,9 +53,14 @@ final class AppFixture {
 
     /** Importiert ein neu erzeugtes PNG mit eindeutigem Inhalt. */
     PhotoView importPhoto(UUID albumId, String title) throws IOException {
+        return importPhoto(albumId, title, 60, 40);
+    }
+
+    /** Importiert ein neu erzeugtes PNG der angegebenen Mindestgröße mit eindeutigem Inhalt. */
+    PhotoView importPhoto(UUID albumId, String title, int width, int height) throws IOException {
         imageNumber++;
         Color color = new Color(imageNumber * 40 % 256, imageNumber * 70 % 256, imageNumber * 110 % 256);
-        Path source = TestImages.png(sourceDirectory, "bild-" + imageNumber + ".png", 60 + imageNumber, 40, color);
+        Path source = TestImages.png(sourceDirectory, "bild-" + imageNumber + ".png", width + imageNumber, height, color);
         return photoService.addPhoto(new AddPhotoCommand(albumId, TestImages.source(source), title, null));
     }
 
