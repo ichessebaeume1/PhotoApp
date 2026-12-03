@@ -75,6 +75,30 @@ Dieses Protokoll hält fest, wie KI bei der Projektarbeit eingesetzt wurde und w
   ein fehlgeschlagener Papierkorb-Commit stellt den gespeicherten aktiven Zustand wieder her.
 - **Überprüfung und Reviewstand** `mvnw clean verify` lokal ausgeführt; Teamreview ausstehend.
 
+## Issue #22 – Lokale Datenhaltung, Teil 1 (FileAlbumRepository)
+
+- **Aufgabe/Ziel** `AlbumRepository` im Dateisystem umsetzen: JSON je Album, atomares Schreiben,
+  Album- und Namenssperren, Fehlerbehandlung, Dokumentation des Formats.
+  [Arbeitsauftrag und Scope](docs/ai/prompts/22-file-album-repository.md).
+- **Werkzeug und Modell** Claude Code (Claude Opus 5.5) in VS Code.
+- **Ergebnis und betroffene Dateien** `FileAlbumRepository`, `AlbumDocument`, `FileLocks` in
+  `infrastructure`; `FileAlbumRepositoryTest` mit `@TempDir`; Jackson in `pom.xml`; ADR-005;
+  Speicherformat in ARCHITECTURE.md Abschnitt 7; README, TESTING, CHANGELOG, ADR-002.
+- **Übernommene oder verworfene Vorschläge mit Begründung**
+  - Issue in mehrere PRs aufgeteilt, weil alle Persistenz-Ports in einem PR nicht sinnvoll
+    reviewbar wären (AGENTS.md: kleine, fokussierte Änderungen).
+  - Jackson statt Gson oder eigenem Parser (ADR-005).
+  - Versionsprüfung in `save` aus dem Issue bewusst nicht umgesetzt: SCHNITTSTELLEN.md und
+    ADR-003 ordnen sie ausschließlich `Album` zu.
+  - Für die Fehlerinjektion aus ADR-003 gibt es einen paketinternen Konstruktor mit austauschbarem
+    Dateiaustausch; produktiv wird immer der atomare Austausch verwendet.
+  - Beschädigte Albumdateien brechen auch `findAll` mit `PersistenceError` ab, statt sie still zu
+    überspringen, damit keine Daten unbemerkt fehlen und die Namensprüfung vollständig bleibt.
+    Eine benutzerfreundlichere Behandlung (Album sperren, Rest anzeigen) ist im Team zu klären.
+  - Prozessübergreifende Sperren nicht automatisiert getestet (zweiter JVM-Prozess in der CI wäre
+    aufwendig und fehleranfällig); im Testkonzept vermerkt.
+- **Überprüfung und Reviewstand** `mvnw clean verify` lokal grün (45 Tests). Teamreview ausstehend.
+
 ## Vorlage für künftige Einträge
 
 - **Issue oder PR** …

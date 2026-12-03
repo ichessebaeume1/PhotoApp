@@ -15,6 +15,16 @@ Die CI führt den Build und die vorhandenen Domänentests aus. Die unten beschri
 
 JaCoCo erstellt seinen Bericht unter `target/site/jacoco/index.html`.
 
+## Integrationstests der Infrastruktur
+
+[FileAlbumRepositoryTest](src/test/java/de/dhbw/photoalbum/infrastructure/FileAlbumRepositoryTest.java) arbeitet auf dem echten Dateisystem in einem temporären JUnit-Verzeichnis (`@TempDir`), nie in `data/`:
+
+- Normalfälle: erster Start ohne Daten, Speichern und Laden nach einem Neustart, Aktualisieren, gelöschte Alben aus der Liste ausblenden, isolierte Arbeitskopien, dokumentiertes Dateiformat.
+- Fehlerfälle: beschädigte Datei, regelwidriger Inhalt und unbekannte Schema-Version führen zu `PersistenceError`; die Datei bleibt unverändert.
+- Fehlerinjektion (ADR-003): Scheitert der atomare Austausch oder wird er nicht unterstützt, bleibt die zuvor gespeicherte `album.json` byte-gleich erhalten, und es bleibt keine temporäre Datei zurück.
+- Sperren: Album- und Namenssperre serialisieren parallele Threads, verschachtelte Sperren blockieren nicht, und nach einem Fehler wird die Sperre freigegeben. Die prozessübergreifende Wirkung beruht auf `FileChannel.lock` und wird nicht automatisiert getestet.
+- Abnahmeszenario 1 (Core-Erstellung): `coreCreationIsPersistedAcrossRestart` legt Cores über den Anwendungsservice an und liest sie nach einem simulierten Neustart wieder.
+
 ## Abnahmeszenarien
 
 Die folgenden drei Szenarien müssen in `clean verify` auf allen drei CI-Plattformen bestehen:

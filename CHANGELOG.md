@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Added
+- `FileAlbumRepository`: Alben werden als JSON im lokalen Dateisystem gespeichert, mit atomarem
+  Schreiben, Album- und Namenssperren sowie Fehlerbehandlung für beschädigte Dateien. Speicherformat
+  in ARCHITECTURE.md dokumentiert, Integrationstests mit `@TempDir`. (#22)
+- ADR-005: Jackson als JSON-Bibliothek. (#22)
 - Fachliche Album-/Fotoregeln und Anwendungsfälle für Albumverwaltung, Fotoimport,
   Vorschauen, Metadaten, Entfernen und Löschen gemäß Issue #21 implementiert.
 - Unit-Tests für Anwendungsservices mit In-Memory-Repository und Foto-Storage-Stubs ergänzt.
