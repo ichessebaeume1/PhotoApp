@@ -7,12 +7,17 @@
   Schreiben, Album- und Namenssperren sowie Fehlerbehandlung für beschädigte Dateien. Speicherformat
   in ARCHITECTURE.md dokumentiert, Integrationstests mit `@TempDir`. (#22)
 - ADR-005: Jackson als JSON-Bibliothek. (#22)
+- Fotoimport im Dateisystem: `StagingArea` (Snapshot mit Größengrenze), `FileImageFactsInspector`
+  (Formaterkennung nach Inhalt), `Sha256ImageHasher` und `FilePhotoStorage` (unveränderte
+  Originale, PNG-Vorschauen, Seitenabruf, Vorschauzugriff). Abnahmeszenario Fotoimport als
+  Integrationstest. (#22)
 - Fachliche Album-/Fotoregeln und Anwendungsfälle für Albumverwaltung, Fotoimport,
   Vorschauen, Metadaten, Entfernen und Löschen gemäß Issue #21 implementiert.
 - Unit-Tests für Anwendungsservices mit In-Memory-Repository und Foto-Storage-Stubs ergänzt.
 - Java-Verträge für Domäne, Anwendungsfälle und Outbound-Ports samt fachlichen Fehlertypen bereitgestellt. (#20)
 
 ### Changed
+- ADR-002: Originale und Vorschauen liegen unter `data/photos/` und `data/previews/` statt im Albumverzeichnis. (#22)
 - Architekturreview #17 umgesetzt: ImportPolicy entscheidet über ImageFacts, Album besitzt die
   Versionsprüfung beim Löschen, PhotoView/TrashResult und der Konfliktpfad sind modelliert;
   Architekturtexte und Diagrammquellen abgeglichen.

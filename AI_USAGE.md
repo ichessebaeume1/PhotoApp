@@ -99,6 +99,29 @@ Dieses Protokoll hält fest, wie KI bei der Projektarbeit eingesetzt wurde und w
     aufwendig und fehleranfällig); im Testkonzept vermerkt.
 - **Überprüfung und Reviewstand** `mvnw clean verify` lokal grün (45 Tests). Teamreview ausstehend.
 
+## Issue #22 – Lokale Datenhaltung, Teil 2 (Fotoimport)
+
+- **Aufgabe/Ziel** Importports im Dateisystem umsetzen: Snapshot, Formaterkennung, SHA-256,
+  Ablage mit Vorschaubildern, Seitenabruf und Vorschauzugriff.
+  [Arbeitsauftrag und Scope](docs/ai/prompts/22-file-photo-storage.md).
+- **Werkzeug und Modell** Claude Code (Claude Opus 5.5) in VS Code.
+- **Ergebnis und betroffene Dateien** `StagingArea`, `FileImageFactsInspector`, `Sha256ImageHasher`,
+  `FilePhotoStorage` in `infrastructure`; `ImportSnapshotTest`, `FilePhotoStorageTest`,
+  `PhotoImportAcceptanceTest`, `TestImages`; ADR-002, ARCHITECTURE.md Abschnitt 7, README,
+  TESTING, CHANGELOG.
+- **Übernommene oder verworfene Vorschläge mit Begründung**
+  - Originale unter `data/photos/` statt im Albumverzeichnis (ADR-002 angepasst), weil
+    `store(staged)` keine Album-ID erhält. Verworfen: den Port aus #20/#21 erneut ändern.
+  - Aufnahmedatum = Importzeitpunkt; deckt sich mit AK-05.3. Verworfen: EXIF auslesen
+    (zusätzliche Bibliothek, Sortierdatum laut OFFENE_ENTSCHEIDUNGEN.md noch offen).
+  - Keine SVG-Vorschau; verworfen: Zusatzbibliothek zum SVG-Rendern ohne Teamentscheidung.
+  - Sortierung in `loadPage` über `Album.sort` auf einer Arbeitskopie, damit die Regel in der
+    Domäne bleibt und nicht in der Infrastruktur dupliziert wird.
+  - Papierkorbmethoden melden vorerst `StorageError`; dadurch setzen die Services den Zustand
+    zurück, und es wird nichts gelöscht, bis Teil 3 vorliegt.
+  - Testbilder werden im Test erzeugt statt als Binärdateien eingecheckt.
+- **Überprüfung und Reviewstand** `mvnw clean verify` lokal grün (68 Tests). Teamreview ausstehend.
+
 ## Vorlage für künftige Einträge
 
 - **Issue oder PR** …

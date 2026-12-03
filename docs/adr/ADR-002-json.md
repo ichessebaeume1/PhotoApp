@@ -12,6 +12,10 @@ Dateinamen sind intern erzeugte IDs. JSON wird vom FileAlbumRepository umgesetzt
 Papierkorb unter `data/trash/<operationId>/`, Staging unter `data/staging/<operationId>/`.
 JSON-Bibliothek wird erst in Block 4 ausgewählt; Block 3 braucht keine neue Laufzeitabhängigkeit.
 Block 4 (#22): Jackson, siehe [ADR-005](ADR-005-jackson.md). Sperrdateien liegen unter `data/locks/`.
+Änderung in Block 4 (#22): Originale liegen unter `data/photos/<photoId>`, Vorschauen unter
+`data/previews/<photoId>.png`, nicht im Albumverzeichnis. Grund: `PhotoStorage.store(staged)`
+erhält keine Album-ID; der Port aus #20 bleibt unverändert. Die Zuordnung zum Album steht in
+`album.json` (`storageRef`, `previewRef`), Staging-Verzeichnisse heißen nach dem Snapshot-Token.
 Temporäre JSON-Datei im gleichen Verzeichnis schreiben, flushen und atomar ersetzen.
 Wenn atomarer Austausch nicht unterstützt wird: Operation ablehnen, nicht unsicher überschreiben.
 

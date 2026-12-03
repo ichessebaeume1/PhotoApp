@@ -24,6 +24,9 @@ JaCoCo erstellt seinen Bericht unter `target/site/jacoco/index.html`.
 - Fehlerinjektion (ADR-003): Scheitert der atomare Austausch oder wird er nicht unterstützt, bleibt die zuvor gespeicherte `album.json` byte-gleich erhalten, und es bleibt keine temporäre Datei zurück.
 - Sperren: Album- und Namenssperre serialisieren parallele Threads, verschachtelte Sperren blockieren nicht, und nach einem Fehler wird die Sperre freigegeben. Die prozessübergreifende Wirkung beruht auf `FileChannel.lock` und wird nicht automatisiert getestet.
 - Abnahmeszenario 1 (Core-Erstellung): `coreCreationIsPersistedAcrossRestart` legt Cores über den Anwendungsservice an und liest sie nach einem simulierten Neustart wieder.
+- [ImportSnapshotTest](src/test/java/de/dhbw/photoalbum/infrastructure/ImportSnapshotTest.java): Snapshot ist eine exakte, von späteren Änderungen der Quelle unabhängige Kopie; Größengrenze (genau an und über der Grenze) ohne Teilkopie; fehlende und nicht lokale Quellen; Bereinigung beim Start; Formaterkennung nach Inhalt (auch bei falscher Endung und getarnten Dateien); SHA-256 gegen einen bekannten Prüfwert.
+- [FilePhotoStorageTest](src/test/java/de/dhbw/photoalbum/infrastructure/FilePhotoStorageTest.java): byte-gleiche Originale, Vorschaugröße, SVG ohne Vorschau, unlesbare Bilddaten hinterlassen keine Dateien, Seitenabruf mit 150 Fotos (100 + 50, `hasMore`), Sortierungen, Vorschauen nur über das eigene Album, Papierkorb ändert noch nichts.
+- Abnahmeszenario 2 (Fotoimport): [PhotoImportAcceptanceTest](src/test/java/de/dhbw/photoalbum/infrastructure/PhotoImportAcceptanceTest.java) importiert JPG, JPEG, PNG und SVG über den Anwendungsservice mit allen echten Adaptern, prüft nach einem Neustart Liste und Bytegleichheit der Originale (NFA-04, AK-NFA-04.1 für Speichern) und weist Duplikate und Nicht-Bilder ohne Dateireste ab. Die Testbilder werden im Test erzeugt.
 
 ## Abnahmeszenarien
 

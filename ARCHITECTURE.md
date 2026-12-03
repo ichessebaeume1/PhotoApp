@@ -86,7 +86,8 @@ Vorhanden sind die Swing-Platzhalteroberfläche, die fachlichen Album-/Fotoregel
 Anwendungsservices für Albumverwaltung, Fotoimport, Vorschauen, Metadaten, Entfernen und
 Albumlöschung (#21). Services arbeiten ausschließlich gegen die Verträge für Use Cases, Ports
 und fachliche Fehler (#20). `FileAlbumRepository` speichert Alben im Dateisystem (#22, siehe
-Abschnitt 7). Foto-Ablage, Vorschauen und Papierkorb-Adapter folgen in den nächsten Schritten. Die noch zu
+Abschnitt 7), Fotoimport, Ablage und Vorschauen übernehmen die Dateisystem-Adapter aus #22.
+Papierkorb und Wiederanlauf nach ADR-003 folgen im nächsten Schritt. Die noch zu
 bestätigenden Annahmen und offenen Entwurfsfragen stehen unter
 [Offene Entscheidungen](docs/design/OFFENE_ENTSCHEIDUNGEN.md). Das Teamreview steht aus.
 
@@ -99,6 +100,9 @@ wird im Konstruktor übergeben; Tests verwenden ein temporäres Verzeichnis (`@T
 | `<daten>/albums/<albumId>/album.json` | Metadaten eines Albums einschließlich Fotoeinträgen, ohne Bildbytes |
 | `<daten>/locks/album-<albumId>.lock` | Sperrdatei je Album (`withAlbumLock`) |
 | `<daten>/locks/album-names.lock` | Sperrdatei für die Namensprüfung über alle Alben (`withAlbumNameLock`) |
+| `<daten>/photos/<photoId>` | Unverändertes Original (NFA-04); `storageRef` = `photos/<photoId>` |
+| `<daten>/previews/<photoId>.png` | Vorschau, längste Kante höchstens 320 px; nur für JPEG/PNG |
+| `<daten>/staging/<token>/original` | Import-Snapshot, wird nach dem Import und beim Start entfernt |
 
 Beispiel `album.json` (Schema-Version 1, UTF-8, Zeitpunkte in ISO-8601/UTC):
 
@@ -133,3 +137,25 @@ Beispiel `album.json` (Schema-Version 1, UTF-8, Zeitpunkte in ISO-8601/UTC):
 - `save` prüft keine Bestätigungsversion; das bleibt Aufgabe von `Album` (Abschnitt 3).
 - `findAll` liefert eine stabile technische Reihenfolge nach ID. Die fachliche Sortierung nach
   GR-11 ist nicht Aufgabe des Repositorys.
+
+### Fotoimport im Dateisystem
+`StagingArea`, `FileImageFactsInspector`, `Sha256ImageHasher` und `FilePhotoStorage` setzen die
+Importports um und teilen sich eine `StagingArea`, damit Prüfung, Hash und Ablage dieselbe Kopie lesen.
+
+- **Snapshot:** nur lokale Dateien (`file:`-URI); beim Kopieren wird die Größengrenze geprüft.
+  Bei Überschreitung oder Fehler bleibt keine Teilkopie zurück. `removeLeftovers()` ist beim
+  Anwendungsstart aufzurufen und entfernt Reste früherer Läufe (ADR-003).
+- **Formaterkennung:** nach Inhalt, nicht nach Dateiendung. JPEG und PNG über die Dateisignatur
+  und einen lesbaren Bildkopf, SVG als Text mit `<svg`-Element. Unbekannter Inhalt liefert kein
+  Format; `ImportPolicy` lehnt ihn ab.
+- **Ablage:** Original und Vorschau werden jeweils über temporäre Datei und atomares Umbenennen
+  geschrieben. Scheitert die Vorschau, wird auch das Original entfernt (keine halbe Ablage).
+  Große Bilder werden für die Vorschau mit Subsampling gelesen.
+- **Aufnahmedatum:** Importzeitpunkt. Das entspricht A-05/AK-05.3 („zuletzt importierte zuerst“).
+- **SVG:** wird unverändert gespeichert, erhält aber keine Vorschau (`previewRef = null`), weil
+  Java SVG nicht ohne Zusatzbibliothek rendern kann. Die UI zeigt dafür einen Platzhalter.
+- **Seiten und Vorschauen:** `loadPage` sortiert über `Album.sort` in einer nicht gespeicherten
+  Arbeitskopie (Regel bleibt in der Domäne) und schneidet die Seite aus. `readPreview` liefert nur
+  Vorschauen, die laut `album.json` zum angefragten Album gehören.
+- **Papierkorb:** `moveToTrash` und `movePhotoToTrash` melden bis zum nächsten Teil von #22
+  `StorageError`; die Anwendungsservices setzen den Zustand dann zurück, es wird nichts gelöscht.
