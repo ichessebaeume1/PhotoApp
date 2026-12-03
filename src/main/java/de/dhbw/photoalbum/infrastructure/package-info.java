@@ -1,2 +1,5 @@
-/** Ziel: Datei-, Hash- und Persistenzadapter für Anwendungsports. Implementierung in Block 4. */
+/**
+ * Datei-, Hash- und Persistenzadapter für die Anwendungsports.
+ * Vorhanden: {@link de.dhbw.photoalbum.infrastructure.FileAlbumRepository} (#22).
+ */
 package de.dhbw.photoalbum.infrastructure;

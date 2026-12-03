@@ -19,10 +19,17 @@
 
     <junit.version>5.11.4</junit.version>
     <jacoco.version>0.8.12</jacoco.version>
+    <jackson.version>2.23.0</jackson.version>
     <main.class>de.dhbw.photoalbum.ui.Main</main.class>
   </properties>
 
   <dependencies>
+    <!-- JSON für lokale Albummetadaten, siehe docs/adr/ADR-005-jackson.md -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>${jackson.version}</version>
+    </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
