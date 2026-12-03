@@ -1,0 +1,373 @@
+package de.dhbw.photoalbum.infrastructure;
+
+import de.dhbw.photoalbum.application.TrashEntry;
+import de.dhbw.photoalbum.application.TrashResult;
+import de.dhbw.photoalbum.application.error.PersistenceError;
+import de.dhbw.photoalbum.application.error.PhotoNotFound;
+import de.dhbw.photoalbum.application.error.StorageError;
+import de.dhbw.photoalbum.application.port.TrashStorage;
+import de.dhbw.photoalbum.domain.Album;
+import de.dhbw.photoalbum.domain.Photo;
+import de.dhbw.photoalbum.domain.ValidationError;
+import de.dhbw.photoalbum.infrastructure.AlbumDocument.PhotoDocument;
+import java.io.IOException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Papierkorb im Dateisystem nach ADR-003 (Copy-before-delete).
+ * Ablauf: Dateien nach {@code trash/<entryId>/files/} kopieren und byteweise prüfen, dann
+ * {@code manifest.json} atomar schreiben (Commit), erst danach die Originale entfernen.
+ * Ein Eintragsverzeichnis ohne Manifest ist ein nicht abgeschlossener Vorgang; es dient als
+ * Journal und wird beim Wiederanlauf ({@link #recover()}) verworfen, die Originale sind dann vollständig.
+ */
+public final class FileTrashStorage implements TrashStorage {
+    private static final System.Logger LOG = System.getLogger(FileTrashStorage.class.getName());
+    private static final String MANIFEST = "manifest.json";
+    private static final String FILES = "files";
+
+    /** Dateioperationen; im Test austauschbar, um Fehler gezielt auszulösen (ADR-003). */
+    interface FileOperations {
+        default void copy(Path source, Path target) throws IOException {
+            Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+
+        default void delete(Path file) throws IOException {
+            Files.deleteIfExists(file);
+        }
+    }
+
+    /** Ergebnis eines Wiederanlaufs, für Log und Tests. */
+    public record RecoveryResult(int discardedIncompleteEntries, int resumedAlbumMoves, int removedLeftoverFiles) {}
+
+    private final Path dataDirectory;
+    private final Path trashDirectory;
+    private final FileAlbumRepository albums;
+    private final Clock clock;
+    private final Duration retention;
+    private final FileOperations files;
+
+    /**
+     * @param retention Aufbewahrungsdauer im Papierkorb; fachlich 30 Tage (GR-07), vom Aufrufer vorgegeben
+     */
+    public FileTrashStorage(Path dataDirectory, FileAlbumRepository albums, Clock clock, Duration retention) {
+        this(dataDirectory, albums, clock, retention, new FileOperations() { });
+    }
+
+    FileTrashStorage(Path dataDirectory, FileAlbumRepository albums, Clock clock, Duration retention,
+                     FileOperations files) {
+        this.dataDirectory = Objects.requireNonNull(dataDirectory, "Datenverzeichnis fehlt").toAbsolutePath().normalize();
+        this.trashDirectory = this.dataDirectory.resolve("trash");
+        this.albums = Objects.requireNonNull(albums, "AlbumRepository fehlt");
+        this.clock = Objects.requireNonNull(clock, "Clock fehlt");
+        this.retention = Objects.requireNonNull(retention, "Aufbewahrungsdauer fehlt");
+        this.files = Objects.requireNonNull(files, "Dateioperationen fehlen");
+    }
+
+    /** Verschiebt alle Fotos eines bereits als gelöscht gespeicherten Albums in den Papierkorb. */
+    TrashResult moveAlbum(Album album) {
+        if (album.deletedAt() == null) {
+            throw new IllegalStateException("Album ist nicht als gelöscht gespeichert");
+        }
+        List<PhotoDocument> photos = album.photos().stream().map(PhotoDocument::from).toList();
+        return move(manifest(album.id(), null, album.name(), album.deletedAt(), photos));
+    }
+
+    /** Verschiebt ein bereits aus dem Album entferntes Foto in den Papierkorb. */
+    TrashResult movePhoto(UUID albumId, Photo photo) {
+        Objects.requireNonNull(photo, "Foto fehlt");
+        return move(manifest(albumId, photo.id(), photo.title(), clock.instant(), List.of(PhotoDocument.from(photo))));
+    }
+
+    @Override
+    public List<TrashEntry> findAll() {
+        List<TrashEntry> entries = new ArrayList<>();
+        for (TrashManifest manifest : committedManifests()) {
+            entries.add(manifest.toEntry());
+        }
+        entries.sort(Comparator.comparing(TrashEntry::deletedAt).reversed().thenComparing(TrashEntry::id));
+        return List.copyOf(entries);
+    }
+
+    @Override
+    public Photo findPhoto(UUID entryId) {
+        TrashManifest manifest = readManifest(entryId);
+        if (manifest.photoId() == null) {
+            throw new ValidationError("Der Papierkorbeintrag ist ein Album und kein einzelnes Foto.");
+        }
+        return manifest.photos().get(0).toPhoto();
+    }
+
+    /**
+     * Kopiert die Dateien des Eintrags an ihre ursprünglichen Orte zurück und prüft sie byteweise.
+     * Der Eintrag bleibt vollständig erhalten, bis {@link #purge(UUID)} aufgerufen wird.
+     */
+    @Override
+    public void copyForRestore(UUID entryId) {
+        TrashManifest manifest = readManifest(entryId);
+        Path entryFiles = trashDirectory.resolve(entryId.toString()).resolve(FILES);
+        try {
+            for (String reference : references(manifest)) {
+                Path copy = entryFiles.resolve(fileName(reference));
+                if (!Files.isRegularFile(copy)) {
+                    continue;
+                }
+                Path target = DataFiles.resolveReference(dataDirectory, reference);
+                if (Files.isRegularFile(target) && Files.mismatch(copy, target) == -1) {
+                    continue;
+                }
+                DataFiles.writeAtomically(target, temporary -> files.copy(copy, temporary));
+                verifyIdentical(copy, target);
+            }
+        } catch (IOException e) {
+            LOG.log(System.Logger.Level.ERROR, "Wiederherstellung fehlgeschlagen: " + entryId, e);
+            throw new StorageError("Die Dateien konnten nicht wiederhergestellt werden. Der Papierkorb bleibt unverändert.", e);
+        }
+    }
+
+    /**
+     * Entfernt den Eintrag endgültig. Originale, die nach einer abgebrochenen Bereinigung noch
+     * vorhanden und keinem aktiven Album zugeordnet sind, werden mit entfernt.
+     */
+    @Override
+    public void purge(UUID entryId) {
+        TrashManifest manifest = readManifest(entryId);
+        removeUnreferencedOriginals(manifest, activeReferences());
+        DataFiles.deleteRecursively(trashDirectory.resolve(entryId.toString()));
+    }
+
+    /**
+     * Wiederanlauf beim Start, vor Freigabe der Oberfläche (ADR-003): nicht abgeschlossene Einträge
+     * verwerfen, Papierkorb-Verschiebungen gelöschter Alben fortsetzen und Originale nach einem
+     * Commit bereinigen. Originale aktiver Alben werden nie entfernt.
+     */
+    public RecoveryResult recover() {
+        int discarded = discardIncompleteEntries();
+        Set<UUID> albumsInTrash = new HashSet<>();
+        for (TrashManifest manifest : committedManifests()) {
+            if (manifest.photoId() == null) {
+                albumsInTrash.add(manifest.albumId());
+            }
+        }
+        int resumed = 0;
+        for (UUID albumId : albums.allAlbumIds()) {
+            if (albumsInTrash.contains(albumId)) {
+                continue;
+            }
+            try {
+                boolean moved = albums.withAlbumLock(albumId, () -> {
+                    Album album = albums.findById(albumId);
+                    if (album.deletedAt() == null) {
+                        return false;
+                    }
+                    moveAlbum(album);
+                    return true;
+                });
+                resumed += moved ? 1 : 0;
+            } catch (RuntimeException e) {
+                LOG.log(System.Logger.Level.ERROR, "Papierkorb für Album nicht fortgesetzt: " + albumId, e);
+            }
+        }
+        Set<String> active = activeReferences();
+        int removed = 0;
+        for (TrashManifest manifest : committedManifests()) {
+            removed += removeUnreferencedOriginals(manifest, active);
+        }
+        RecoveryResult result = new RecoveryResult(discarded, resumed, removed);
+        LOG.log(System.Logger.Level.INFO, "Wiederanlauf Papierkorb: " + result);
+        return result;
+    }
+
+    private TrashManifest manifest(UUID albumId, UUID photoId, String title, Instant deletedAt,
+                                   List<PhotoDocument> photos) {
+        return new TrashManifest(TrashManifest.CURRENT_SCHEMA_VERSION, UUID.randomUUID(), albumId, photoId, title,
+                deletedAt.toString(), deletedAt.plus(retention).toString(), photos);
+    }
+
+    private TrashResult move(TrashManifest manifest) {
+        Path entryDirectory = trashDirectory.resolve(manifest.entryId().toString());
+        List<Path> originals = new ArrayList<>();
+        boolean committed = false;
+        try {
+            Files.createDirectories(entryDirectory.resolve(FILES));
+            List<String> references = references(manifest);
+            ensureFreeSpace(references);
+            for (String reference : references) {
+                Path original = DataFiles.resolveReference(dataDirectory, reference);
+                if (!Files.isRegularFile(original)) {
+                    LOG.log(System.Logger.Level.WARNING, "Datei fehlt und wird übersprungen: " + original);
+                    continue;
+                }
+                Path copy = entryDirectory.resolve(FILES).resolve(fileName(reference));
+                files.copy(original, copy);
+                verifyIdentical(original, copy);
+                originals.add(original);
+            }
+            DataFiles.writeAtomically(entryDirectory.resolve(MANIFEST),
+                    target -> JsonSupport.MAPPER.writeValue(target.toFile(), manifest));
+            committed = true;
+        } catch (IOException e) {
+            LOG.log(System.Logger.Level.ERROR, "Papierkorb vor dem Commit abgebrochen: " + entryDirectory, e);
+            throw new StorageError("Die Dateien konnten nicht in den Papierkorb verschoben werden. Es wurde nichts gelöscht.", e);
+        } finally {
+            if (!committed) {
+                DataFiles.deleteRecursively(entryDirectory);
+            }
+        }
+        boolean cleanupPending = false;
+        for (Path original : originals) {
+            try {
+                files.delete(original);
+            } catch (IOException e) {
+                cleanupPending = true;
+                LOG.log(System.Logger.Level.WARNING, "Original nach Commit nicht entfernt: " + original, e);
+            }
+        }
+        return new TrashResult(cleanupPending);
+    }
+
+    private void ensureFreeSpace(List<String> references) throws IOException {
+        long required = 0;
+        for (String reference : references) {
+            Path original = DataFiles.resolveReference(dataDirectory, reference);
+            if (Files.isRegularFile(original)) {
+                required += Files.size(original);
+            }
+        }
+        if (required > Files.getFileStore(trashDirectory).getUsableSpace()) {
+            throw new IOException("Nicht genug freier Speicher für den Papierkorb: " + required + " Bytes");
+        }
+    }
+
+    private static void verifyIdentical(Path expected, Path actual) throws IOException {
+        if (Files.mismatch(expected, actual) != -1) {
+            throw new IOException("Kopie weicht vom Original ab: " + actual);
+        }
+    }
+
+    private int removeUnreferencedOriginals(TrashManifest manifest, Set<String> activeReferences) {
+        Path entryFiles = trashDirectory.resolve(manifest.entryId().toString()).resolve(FILES);
+        int removed = 0;
+        for (String reference : references(manifest)) {
+            Path original = DataFiles.resolveReference(dataDirectory, reference);
+            boolean safeToRemove = !activeReferences.contains(reference)
+                    && Files.isRegularFile(entryFiles.resolve(fileName(reference)));
+            if (safeToRemove && Files.isRegularFile(original)) {
+                try {
+                    files.delete(original);
+                    removed++;
+                } catch (IOException e) {
+                    LOG.log(System.Logger.Level.WARNING, "Original weiterhin nicht entfernt: " + original, e);
+                }
+            }
+        }
+        return removed;
+    }
+
+    /** Referenzen aller Fotos in aktiven Alben; diese Dateien dürfen nie entfernt werden. */
+    private Set<String> activeReferences() {
+        Set<String> references = new HashSet<>();
+        for (UUID albumId : albums.allAlbumIds()) {
+            Album album = albums.findById(albumId);
+            if (album.deletedAt() == null) {
+                for (Photo photo : album.photos()) {
+                    references.add(photo.storageRef());
+                    if (photo.previewRef() != null) {
+                        references.add(photo.previewRef());
+                    }
+                }
+            }
+        }
+        return references;
+    }
+
+    private static List<String> references(TrashManifest manifest) {
+        List<String> references = new ArrayList<>();
+        for (PhotoDocument photo : manifest.photos()) {
+            references.add(photo.storageRef());
+            if (photo.previewRef() != null) {
+                references.add(photo.previewRef());
+            }
+        }
+        return references;
+    }
+
+    private static String fileName(String reference) {
+        return Path.of(reference).getFileName().toString();
+    }
+
+    private int discardIncompleteEntries() {
+        int discarded = 0;
+        for (Path entry : entryDirectories()) {
+            if (!Files.isRegularFile(entry.resolve(MANIFEST))) {
+                DataFiles.deleteRecursively(entry);
+                discarded++;
+            }
+        }
+        return discarded;
+    }
+
+    private List<TrashManifest> committedManifests() {
+        List<TrashManifest> manifests = new ArrayList<>();
+        for (Path entry : entryDirectories()) {
+            Path manifestFile = entry.resolve(MANIFEST);
+            if (Files.isRegularFile(manifestFile)) {
+                manifests.add(readManifestFile(manifestFile));
+            }
+        }
+        return manifests;
+    }
+
+    private List<Path> entryDirectories() {
+        if (!Files.isDirectory(trashDirectory)) {
+            return List.of();
+        }
+        List<Path> entries = new ArrayList<>();
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(trashDirectory, Files::isDirectory)) {
+            stream.forEach(entries::add);
+        } catch (IOException e) {
+            LOG.log(System.Logger.Level.ERROR, "Papierkorb nicht lesbar: " + trashDirectory, e);
+            throw new PersistenceError("Der Papierkorb konnte nicht gelesen werden.", e);
+        }
+        entries.sort(Comparator.naturalOrder());
+        return entries;
+    }
+
+    private TrashManifest readManifest(UUID entryId) {
+        Objects.requireNonNull(entryId, "Papierkorbeintrag fehlt");
+        Path manifestFile = trashDirectory.resolve(entryId.toString()).resolve(MANIFEST);
+        if (!Files.isRegularFile(manifestFile)) {
+            throw new PhotoNotFound("Der Papierkorbeintrag wurde nicht gefunden.");
+        }
+        return readManifestFile(manifestFile);
+    }
+
+    private static TrashManifest readManifestFile(Path manifestFile) {
+        try {
+            TrashManifest manifest = JsonSupport.MAPPER.readValue(manifestFile.toFile(), TrashManifest.class);
+            if (manifest.schemaVersion() != TrashManifest.CURRENT_SCHEMA_VERSION) {
+                throw new IOException("Unbekannte Schema-Version " + manifest.schemaVersion());
+            }
+            if (manifest.photoId() != null && manifest.photos().size() != 1) {
+                throw new IOException("Fotoeintrag muss genau ein Foto enthalten");
+            }
+            manifest.toEntry();
+            return manifest;
+        } catch (IOException | RuntimeException e) {
+            LOG.log(System.Logger.Level.ERROR, "Papierkorbeintrag beschädigt: " + manifestFile, e);
+            throw new PersistenceError("Ein Papierkorbeintrag ist beschädigt.", e);
+        }
+    }
+}

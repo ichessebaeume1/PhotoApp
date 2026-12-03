@@ -69,28 +69,35 @@ public final class FileAlbumRepository implements AlbumRepository {
     /** Liefert aktive Alben in stabiler, technischer Reihenfolge (nach ID); keine fachliche Sortierung. */
     @Override
     public List<AlbumSummary> findAll() {
+        List<AlbumSummary> result = new ArrayList<>();
+        for (UUID albumId : allAlbumIds()) {
+            Album album = read(albumFile(albumId), albumId);
+            if (album.deletedAt() == null) {
+                result.add(new AlbumSummary(album.id(), album.name(), album.photoCount(), album.version()));
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    /** Alle gespeicherten Album-IDs einschließlich gelöschter Alben, sortiert; für den Wiederanlauf. */
+    List<UUID> allAlbumIds() {
         if (!Files.isDirectory(albumsDirectory)) {
             return List.of();
         }
-        List<AlbumSummary> result = new ArrayList<>();
+        List<UUID> ids = new ArrayList<>();
         try (DirectoryStream<Path> entries = Files.newDirectoryStream(albumsDirectory, Files::isDirectory)) {
             for (Path entry : entries) {
                 UUID albumId = parseAlbumId(entry.getFileName().toString());
-                Path file = entry.resolve(ALBUM_FILE);
-                if (albumId == null || !Files.isRegularFile(file)) {
-                    continue;
-                }
-                Album album = read(file, albumId);
-                if (album.deletedAt() == null) {
-                    result.add(new AlbumSummary(album.id(), album.name(), album.photoCount(), album.version()));
+                if (albumId != null && Files.isRegularFile(entry.resolve(ALBUM_FILE))) {
+                    ids.add(albumId);
                 }
             }
         } catch (IOException e) {
             LOG.log(System.Logger.Level.ERROR, "Albumverzeichnis nicht lesbar: " + albumsDirectory, e);
             throw new PersistenceError("Die Alben konnten nicht gelesen werden.", e);
         }
-        result.sort(Comparator.comparing(AlbumSummary::id));
-        return List.copyOf(result);
+        ids.sort(Comparator.naturalOrder());
+        return ids;
     }
 
     @Override

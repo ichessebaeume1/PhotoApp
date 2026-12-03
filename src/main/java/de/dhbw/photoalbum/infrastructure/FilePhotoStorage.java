@@ -35,7 +35,7 @@ import javax.imageio.stream.ImageInputStream;
  * Legt Originale unverändert unter {@code <daten>/photos/<fotoId>} und Vorschauen als PNG unter
  * {@code <daten>/previews/<fotoId>.png} ab. Referenzen sind relativ zum Datenverzeichnis.
  * Für SVG wird keine Vorschau erzeugt, weil Java SVG nicht ohne Zusatzbibliothek rendern kann.
- * Der Papierkorb (moveToTrash, movePhotoToTrash) folgt in einem eigenen Schritt von #22.
+ * Papierkorb-Verschiebungen delegiert der Adapter an {@link FileTrashStorage}.
  */
 public final class FilePhotoStorage implements PhotoStorage {
     /** Längste Kante eines Vorschaubilds in Pixeln. */
@@ -45,12 +45,15 @@ public final class FilePhotoStorage implements PhotoStorage {
     private final Path dataDirectory;
     private final StagingArea staging;
     private final AlbumRepository albums;
+    private final FileTrashStorage trash;
     private final Clock clock;
 
-    public FilePhotoStorage(Path dataDirectory, StagingArea staging, AlbumRepository albums, Clock clock) {
+    public FilePhotoStorage(Path dataDirectory, StagingArea staging, AlbumRepository albums,
+                            FileTrashStorage trash, Clock clock) {
         this.dataDirectory = Objects.requireNonNull(dataDirectory, "Datenverzeichnis fehlt").toAbsolutePath().normalize();
         this.staging = Objects.requireNonNull(staging, "StagingArea fehlt");
         this.albums = Objects.requireNonNull(albums, "AlbumRepository fehlt");
+        this.trash = Objects.requireNonNull(trash, "FileTrashStorage fehlt");
         this.clock = Objects.requireNonNull(clock, "Clock fehlt");
     }
 
@@ -113,12 +116,12 @@ public final class FilePhotoStorage implements PhotoStorage {
 
     @Override
     public TrashResult moveToTrash(UUID albumId) {
-        throw trashNotAvailable();
+        return trash.moveAlbum(albums.findById(albumId));
     }
 
     @Override
     public TrashResult movePhotoToTrash(UUID albumId, Photo photo) {
-        throw trashNotAvailable();
+        return trash.movePhoto(albumId, photo);
     }
 
     /** Sortiert über die Domänenregel in einer nicht gespeicherten Arbeitskopie und schneidet die Seite aus. */
@@ -149,10 +152,6 @@ public final class FilePhotoStorage implements PhotoStorage {
             LOG.log(System.Logger.Level.ERROR, "Vorschau nicht lesbar: " + previewRef, e);
             throw new StorageError("Die Vorschau konnte nicht geladen werden.", e);
         }
-    }
-
-    private static StorageError trashNotAvailable() {
-        return new StorageError("Der Papierkorb ist noch nicht verfügbar. Es wurde nichts gelöscht.");
     }
 
     /** Liest das Bild verkleinert (Subsampling), damit große Fotos nicht vollständig in den Speicher müssen. */

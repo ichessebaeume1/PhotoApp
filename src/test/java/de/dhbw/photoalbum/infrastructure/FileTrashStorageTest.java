@@ -1,0 +1,267 @@
+package de.dhbw.photoalbum.infrastructure;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.dhbw.photoalbum.application.TrashEntry;
+import de.dhbw.photoalbum.application.TrashResult;
+import de.dhbw.photoalbum.application.error.PersistenceError;
+import de.dhbw.photoalbum.application.error.PhotoNotFound;
+import de.dhbw.photoalbum.application.error.StorageError;
+import de.dhbw.photoalbum.domain.Album;
+import de.dhbw.photoalbum.domain.Photo;
+import de.dhbw.photoalbum.domain.ValidationError;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** Papierkorb-Adapter auf dem echten Dateisystem, inklusive Fehlerinjektion und Wiederanlauf (ADR-003). */
+class FileTrashStorageTest {
+    @TempDir
+    Path dataDirectory;
+    @TempDir
+    Path sourceDirectory;
+
+    @Test
+    void deletedAlbumIsCopiedVerifiedAndItsOriginalsRemoved() throws IOException {
+        AppFixture app = new AppFixture(dataDirectory, sourceDirectory);
+        UUID albumId = app.createAlbum("Reise");
+        Photo first = app.photo(albumId, app.importPhoto(albumId, "Eins").id());
+        Photo second = app.photo(albumId, app.importPhoto(albumId, "Zwei").id());
+        byte[] firstBytes = app.bytes(first.storageRef());
+        Album album = app.albums.findById(albumId);
+        album.markAsDeleted(AppFixture.NOW, album.version());
+        app.albums.save(album);
+
+        TrashResult result = app.storage.moveToTrash(albumId);
+
+        assertFalse(result.cleanupPending());
+        assertFalse(app.exists(first.storageRef()));
+        assertFalse(app.exists(first.previewRef()));
+        assertFalse(app.exists(second.storageRef()));
+        TrashEntry entry = app.trash.findAll().get(0);
+        assertEquals(albumId, entry.albumId());
+        assertTrue(entry.isAlbum());
+        assertEquals("Reise", entry.title());
+        assertEquals(AppFixture.NOW.plus(AppFixture.RETENTION), entry.expiresAt());
+        assertArrayEquals(firstBytes, Files.readAllBytes(trashFile(entry.id(), first.id().toString())));
+    }
+
+    @Test
+    void removedPhotoKeepsItsMetadataInTheTrash() throws IOException {
+        AppFixture app = new AppFixture(dataDirectory, sourceDirectory);
+        UUID albumId = app.createAlbum("Album");
+        Photo photo = app.photo(albumId, app.importPhoto(albumId, "Sonnenuntergang").id());
+
+        app.photoService.removePhoto(albumId, photo.id(), app.version(albumId));
+
+        TrashEntry entry = app.trash.findAll().get(0);
+        assertEquals(photo.id(), entry.photoId());
+        assertEquals("Sonnenuntergang", entry.title());
+        Photo inTrash = app.trash.findPhoto(entry.id());
+        assertEquals(photo.hash(), inTrash.hash());
+        assertEquals(photo.storageRef(), inTrash.storageRef());
+        assertEquals(photo.previewRef(), inTrash.previewRef());
+        assertFalse(app.exists(photo.storageRef()));
+    }
+
+    @Test
+    void failureBeforeCommitKeepsAllOriginalsAndCreatesNoEntry() throws IOException {
+        AtomicInteger copies = new AtomicInteger();
+        AppFixture app = new AppFixture(dataDirectory, sourceDirectory, new FileTrashStorage.FileOperations() {
+            @Override
+            public void copy(Path source, Path target) throws IOException {
+                if (copies.incrementAndGet() == 3) {
+                    throw new IOException("Datenträger voll (simuliert)");
+                }
+                FileTrashStorage.FileOperations.super.copy(source, target);
+            }
+        });
+        UUID albumId = app.createAlbum("Bleibt");
+        Photo first = app.photo(albumId, app.importPhoto(albumId, "Eins").id());
+        Photo second = app.photo(albumId, app.importPhoto(albumId, "Zwei").id());
+        Album album = app.albums.findById(albumId);
+        album.markAsDeleted(AppFixture.NOW, album.version());
+        app.albums.save(album);
+
+        assertThrows(StorageError.class, () -> app.storage.moveToTrash(albumId));
+
+        assertTrue(app.exists(first.storageRef()));
+        assertTrue(app.exists(first.previewRef()));
+        assertTrue(app.exists(second.storageRef()));
+        assertEquals(List.of(), app.trash.findAll());
+        assertEquals(0, entriesIn(dataDirectory.resolve("trash")));
+    }
+
+    @Test
+    void failedCleanupAfterCommitIsReportedAndFinishedByRecovery() throws IOException {
+        AppFixture failingDelete = new AppFixture(dataDirectory, sourceDirectory, new FileTrashStorage.FileOperations() {
+            @Override
+            public void delete(Path file) throws IOException {
+                throw new IOException("Datei gesperrt (simuliert)");
+            }
+        });
+        UUID albumId = failingDelete.createAlbum("Album");
+        Photo photo = failingDelete.photo(albumId, failingDelete.importPhoto(albumId, "Foto").id());
+        Album album = failingDelete.albums.findById(albumId);
+        album.removePhoto(photo.id());
+        failingDelete.albums.save(album);
+
+        TrashResult result = failingDelete.storage.movePhotoToTrash(albumId, photo);
+
+        assertTrue(result.cleanupPending());
+        assertEquals(1, failingDelete.trash.findAll().size());
+        assertTrue(failingDelete.exists(photo.storageRef()));
+
+        FileTrashStorage.RecoveryResult recovery = new AppFixture(dataDirectory, sourceDirectory).trash.recover();
+
+        assertEquals(2, recovery.removedLeftoverFiles());
+        assertFalse(failingDelete.exists(photo.storageRef()));
+        assertFalse(failingDelete.exists(photo.previewRef()));
+    }
+
+    @Test
+    void restoreCopiesByteIdenticalFilesBackAndPurgeKeepsThemOnceActive() throws IOException {
+        AppFixture app = new AppFixture(dataDirectory, sourceDirectory);
+        UUID albumId = app.createAlbum("Album");
+        Photo photo = app.photo(albumId, app.importPhoto(albumId, "Zurück").id());
+        byte[] original = app.bytes(photo.storageRef());
+        app.photoService.removePhoto(albumId, photo.id(), app.version(albumId));
+        UUID entryId = app.trash.findAll().get(0).id();
+
+        app.trash.copyForRestore(entryId);
+        assertEquals(1, app.trash.findAll().size(), "Eintrag bleibt bis zum Speichern erhalten");
+        Album album = app.albums.findById(albumId);
+        album.addPhoto(app.trash.findPhoto(entryId));
+        app.albums.save(album);
+        app.trash.purge(entryId);
+
+        assertArrayEquals(original, app.bytes(photo.storageRef()));
+        assertTrue(app.exists(photo.previewRef()));
+        assertEquals(List.of(), app.trash.findAll());
+        assertEquals(1, app.albums.findById(albumId).photoCount());
+    }
+
+    @Test
+    void purgeDeletesTheEntryPermanently() throws IOException {
+        AppFixture app = new AppFixture(dataDirectory, sourceDirectory);
+        UUID albumId = app.createAlbum("Album");
+        Photo photo = app.photo(albumId, app.importPhoto(albumId, "Weg").id());
+        app.photoService.removePhoto(albumId, photo.id(), app.version(albumId));
+        UUID entryId = app.trash.findAll().get(0).id();
+
+        app.trash.purge(entryId);
+
+        assertEquals(List.of(), app.trash.findAll());
+        assertEquals(0, entriesIn(dataDirectory.resolve("trash")));
+        assertFalse(app.exists(photo.storageRef()));
+        assertThrows(PhotoNotFound.class, () -> app.trash.findPhoto(entryId));
+        assertThrows(PhotoNotFound.class, () -> app.trash.copyForRestore(entryId));
+    }
+
+    @Test
+    void recoveryDiscardsIncompleteEntriesWithoutTouchingOriginals() throws IOException {
+        AppFixture app = new AppFixture(dataDirectory, sourceDirectory);
+        UUID albumId = app.createAlbum("Album");
+        Photo photo = app.photo(albumId, app.importPhoto(albumId, "Bleibt").id());
+        Path incomplete = dataDirectory.resolve("trash").resolve(UUID.randomUUID().toString()).resolve("files");
+        Files.createDirectories(incomplete);
+        Files.copy(dataDirectory.resolve(photo.storageRef()), incomplete.resolve(photo.id().toString()));
+
+        FileTrashStorage.RecoveryResult result = app.trash.recover();
+
+        assertEquals(new FileTrashStorage.RecoveryResult(1, 0, 0), result);
+        assertEquals(0, entriesIn(dataDirectory.resolve("trash")));
+        assertTrue(app.exists(photo.storageRef()));
+    }
+
+    @Test
+    void recoveryResumesTheTrashMoveOfAnAlbumDeletedBeforeACrash() throws IOException {
+        AppFixture app = new AppFixture(dataDirectory, sourceDirectory);
+        UUID albumId = app.createAlbum("Halb gelöscht");
+        Photo photo = app.photo(albumId, app.importPhoto(albumId, "Foto").id());
+        Album album = app.albums.findById(albumId);
+        album.markAsDeleted(AppFixture.NOW, album.version());
+        app.albums.save(album);
+
+        FileTrashStorage.RecoveryResult result = app.trash.recover();
+
+        assertEquals(1, result.resumedAlbumMoves());
+        assertEquals(albumId, app.trash.findAll().get(0).albumId());
+        assertFalse(app.exists(photo.storageRef()));
+        assertEquals(new FileTrashStorage.RecoveryResult(0, 0, 0), app.trash.recover());
+    }
+
+    @Test
+    void recoveryNeverRemovesFilesOfActiveAlbums() throws IOException {
+        AppFixture app = new AppFixture(dataDirectory, sourceDirectory);
+        UUID albumId = app.createAlbum("Album");
+        Photo photo = app.photo(albumId, app.importPhoto(albumId, "Wieder aktiv").id());
+        app.photoService.removePhoto(albumId, photo.id(), app.version(albumId));
+        UUID entryId = app.trash.findAll().get(0).id();
+        app.trash.copyForRestore(entryId);
+        Album album = app.albums.findById(albumId);
+        album.addPhoto(app.trash.findPhoto(entryId));
+        app.albums.save(album);
+
+        app.trash.recover();
+
+        assertTrue(app.exists(photo.storageRef()), "Absturz zwischen Speichern und purge");
+        assertTrue(app.exists(photo.previewRef()));
+    }
+
+    @Test
+    void albumEntryIsNotASinglePhoto() throws IOException {
+        AppFixture app = new AppFixture(dataDirectory, sourceDirectory);
+        UUID albumId = app.createAlbum("Album");
+        app.importPhoto(albumId, "Foto");
+        app.albumService.confirmDeletion(albumId, app.version(albumId));
+        TrashEntry entry = app.trash.findAll().get(0);
+
+        assertNull(entry.photoId());
+        assertThrows(ValidationError.class, () -> app.trash.findPhoto(entry.id()));
+    }
+
+    @Test
+    void corruptManifestIsReported() throws IOException {
+        AppFixture app = new AppFixture(dataDirectory, sourceDirectory);
+        UUID albumId = app.createAlbum("Album");
+        UUID photoId = app.importPhoto(albumId, "Foto").id();
+        app.photoService.removePhoto(albumId, photoId, app.version(albumId));
+        UUID entryId = app.trash.findAll().get(0).id();
+        Files.writeString(dataDirectory.resolve("trash").resolve(entryId.toString()).resolve("manifest.json"), "{ kaputt");
+
+        assertThrows(PersistenceError.class, app.trash::findAll);
+    }
+
+    @Test
+    void emptyTrashOnFirstStart() {
+        AppFixture app = new AppFixture(dataDirectory, sourceDirectory);
+
+        assertEquals(List.of(), app.trash.findAll());
+        assertEquals(new FileTrashStorage.RecoveryResult(0, 0, 0), app.trash.recover());
+    }
+
+    private Path trashFile(UUID entryId, String fileName) {
+        return dataDirectory.resolve("trash").resolve(entryId.toString()).resolve("files").resolve(fileName);
+    }
+
+    private static long entriesIn(Path directory) throws IOException {
+        if (!Files.isDirectory(directory)) {
+            return 0;
+        }
+        try (Stream<Path> entries = Files.list(directory)) {
+            return entries.count();
+        }
+    }
+}

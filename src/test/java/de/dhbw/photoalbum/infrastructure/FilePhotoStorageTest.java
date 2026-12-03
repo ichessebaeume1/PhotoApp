@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -54,7 +55,9 @@ class FilePhotoStorageTest {
     void setUp() {
         staging = new StagingArea(dataDirectory);
         albums = new FileAlbumRepository(dataDirectory);
-        storage = new FilePhotoStorage(dataDirectory, staging, albums, Clock.fixed(NOW, ZoneOffset.UTC));
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        FileTrashStorage trash = new FileTrashStorage(dataDirectory, albums, clock, Duration.ofDays(30));
+        storage = new FilePhotoStorage(dataDirectory, staging, albums, trash, clock);
     }
 
     @Test
@@ -166,16 +169,6 @@ class FilePhotoStorageTest {
         assertNotNull(ImageIO.read(new ByteArrayInputStream(preview)));
         assertThrows(PhotoNotFound.class, () -> storage.readPreview(other.id(), stored.previewRef()));
         assertThrows(PhotoNotFound.class, () -> storage.readPreview(owner.id(), "../album.json"));
-    }
-
-    @Test
-    void trashIsNotYetAvailableAndChangesNothing() throws IOException {
-        StoredPhoto stored = storage.store(stage(TestImages.png(sourceDirectory, "bleibt.png", 10, 10, Color.GRAY)));
-
-        assertThrows(StorageError.class, () -> storage.moveToTrash(UUID.randomUUID()));
-        assertThrows(StorageError.class, () -> storage.movePhotoToTrash(UUID.randomUUID(), stored.toPhoto("a".repeat(64), "Foto")));
-
-        assertTrue(Files.exists(dataDirectory.resolve(stored.storageRef())));
     }
 
     private StagedImage stage(Path file) {

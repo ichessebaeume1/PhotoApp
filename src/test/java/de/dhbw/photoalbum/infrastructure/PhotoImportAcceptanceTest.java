@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -110,7 +111,8 @@ class PhotoImportAcceptanceTest {
         FileAlbumRepository albums = new FileAlbumRepository(dataDirectory);
         StagingArea staging = new StagingArea(dataDirectory);
         Clock clock = Clock.fixed(Instant.parse("2026-12-03T09:00:00Z"), ZoneOffset.UTC);
-        return new PhotoApplicationService(albums, new FilePhotoStorage(dataDirectory, staging, albums, clock),
+        FileTrashStorage trash = new FileTrashStorage(dataDirectory, albums, clock, Duration.ofDays(30));
+        return new PhotoApplicationService(albums, new FilePhotoStorage(dataDirectory, staging, albums, trash, clock),
                 new FileImageFactsInspector(staging), new Sha256ImageHasher(staging));
     }
 
