@@ -100,6 +100,31 @@ public final class FileAlbumRepository implements AlbumRepository {
         return ids;
     }
 
+    /**
+     * Entfernt ein als gelöscht gespeichertes Album endgültig; für das endgültige Löschen aus dem
+     * Papierkorb. Aktive Alben bleiben unberührt, ein bereits entferntes Album ist kein Fehler.
+     *
+     * @return {@code true}, wenn die Albumdatei entfernt wurde
+     */
+    boolean removeDeletedAlbum(UUID albumId) {
+        return withAlbumLock(albumId, () -> {
+            Path file = albumFile(albumId);
+            if (Files.notExists(file) || read(file, albumId).deletedAt() == null) {
+                return false;
+            }
+            try {
+                Files.delete(file);
+            } catch (NoSuchFileException e) {
+                return false;
+            } catch (IOException e) {
+                LOG.log(System.Logger.Level.ERROR, "Album nicht endgültig gelöscht: " + file, e);
+                throw new PersistenceError("Das Album konnte nicht endgültig gelöscht werden.", e);
+            }
+            DataFiles.deleteRecursively(file.getParent());
+            return true;
+        });
+    }
+
     @Override
     public <T> T withAlbumNameLock(Supplier<T> operation) {
         return locks.withLock(NAME_LOCK, operation);

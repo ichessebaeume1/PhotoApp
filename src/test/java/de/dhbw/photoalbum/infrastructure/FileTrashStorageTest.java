@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.dhbw.photoalbum.application.TrashEntry;
 import de.dhbw.photoalbum.application.TrashResult;
+import de.dhbw.photoalbum.application.error.AlbumNotFound;
 import de.dhbw.photoalbum.application.error.PersistenceError;
 import de.dhbw.photoalbum.application.error.PhotoNotFound;
 import de.dhbw.photoalbum.application.error.StorageError;
@@ -150,6 +151,47 @@ class FileTrashStorageTest {
         assertTrue(app.exists(photo.previewRef()));
         assertEquals(List.of(), app.trash.findAll());
         assertEquals(1, app.albums.findById(albumId).photoCount());
+    }
+
+    /** Review #27, Regression: Album löschen → endgültig löschen → Neustart; das Album kommt nicht zurück. */
+    @Test
+    void purgedAlbumStaysGoneAfterRestart() throws IOException {
+        AppFixture app = new AppFixture(dataDirectory, sourceDirectory);
+        UUID albumId = app.createAlbum("Weg damit");
+        Photo photo = app.photo(albumId, app.importPhoto(albumId, "Foto").id());
+        app.albumService.confirmDeletion(albumId, app.version(albumId));
+        UUID entryId = app.trash.findAll().get(0).id();
+
+        app.trash.purge(entryId);
+        AppFixture restarted = new AppFixture(dataDirectory, sourceDirectory);
+        FileTrashStorage.RecoveryResult result = restarted.trash.recover();
+
+        assertEquals(new FileTrashStorage.RecoveryResult(0, 0, 0), result);
+        assertEquals(List.of(), restarted.trash.findAll());
+        assertEquals(List.of(), restarted.albums.allAlbumIds());
+        assertThrows(AlbumNotFound.class, () -> restarted.albums.findById(albumId));
+        assertFalse(restarted.exists(photo.storageRef()));
+        assertFalse(restarted.exists(photo.previewRef()));
+    }
+
+    /** Ein zwischenzeitlich wieder aktives Album wird beim endgültigen Löschen des Eintrags nicht entfernt. */
+    @Test
+    void purgeOfAnAlbumEntryKeepsTheAlbumOnceItIsActiveAgain() throws IOException {
+        AppFixture app = new AppFixture(dataDirectory, sourceDirectory);
+        UUID albumId = app.createAlbum("Zurück");
+        Photo photo = app.photo(albumId, app.importPhoto(albumId, "Foto").id());
+        app.albumService.confirmDeletion(albumId, app.version(albumId));
+        UUID entryId = app.trash.findAll().get(0).id();
+
+        app.trash.copyForRestore(entryId);
+        Album deleted = app.albums.findById(albumId);
+        app.albums.save(new Album(albumId, deleted.name(), deleted.description(), deleted.version() + 1, null,
+                deleted.photos()));
+        app.trash.purge(entryId);
+
+        assertEquals(1, app.albums.findById(albumId).photoCount());
+        assertTrue(app.exists(photo.storageRef()));
+        assertEquals(List.of(), app.trash.findAll());
     }
 
     /** Review #27: Fehlt eine Kopie, meldet das Zurückkopieren einen Fehler und stellt nichts teilweise her. */

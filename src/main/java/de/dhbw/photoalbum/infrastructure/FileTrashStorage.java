@@ -147,11 +147,17 @@ public final class FileTrashStorage implements TrashStorage {
 
     /**
      * Entfernt den Eintrag endgültig. Originale, die nach einer abgebrochenen Bereinigung noch
-     * vorhanden und keinem aktiven Album zugeordnet sind, werden mit entfernt.
+     * vorhanden und keinem aktiven Album zugeordnet sind, werden mit entfernt. Bei einem
+     * Album-Eintrag wird zuerst die noch als gelöscht gespeicherte {@code album.json} entfernt,
+     * damit der Wiederanlauf das Album nicht erneut in den Papierkorb legt. Bricht der Vorgang
+     * danach ab, bleibt der Eintrag sichtbar und kann erneut endgültig gelöscht werden.
      */
     @Override
     public void purge(UUID entryId) {
         TrashManifest manifest = readManifest(entryId);
+        if (manifest.photoId() == null) {
+            albums.removeDeletedAlbum(manifest.albumId());
+        }
         removeUnreferencedOriginals(manifest, activeReferences());
         DataFiles.deleteRecursively(trashDirectory.resolve(entryId.toString()));
     }

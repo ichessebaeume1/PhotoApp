@@ -185,7 +185,9 @@ Ein Eintragsverzeichnis ohne Manifest übernimmt die Rolle des Journals aus ADR-
 | Eintrag mit Manifest, Originale noch vorhanden | Originale entfernen, sofern kein aktives Album sie referenziert |
 
 `copyForRestore` kopiert die Dateien geprüft zurück; der Eintrag bleibt erhalten, bis der Aufrufer
-nach dem Speichern der aktiven Metadaten `purge` aufruft. `purge` entfernt den Eintrag endgültig.
+nach dem Speichern der aktiven Metadaten `purge` aufruft. `purge` entfernt den Eintrag endgültig;
+bei einem Album-Eintrag zuerst die noch als gelöscht gespeicherte `album.json`, damit der
+Wiederanlauf das Album nicht erneut in den Papierkorb legt.
 Dateien, die ein aktives Album referenziert, werden nie gelöscht. Die Aufbewahrungsdauer
 (30 Tage, GR-07) wird beim Erzeugen übergeben und als `expiresAt` gespeichert.
 
