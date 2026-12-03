@@ -198,6 +198,29 @@ Dieses Protokoll hält fest, wie KI bei der Projektarbeit eingesetzt wurde und w
 - **Überprüfung und Reviewstand** Lokale Tests werden ausgeführt. Es wurden keine Commits,
   Pushes oder Änderungen an GitHub-Review-Threads vorgenommen.
 
+## Issue #10 – Tests (Block 5)
+
+- **Aufgabe/Ziel** Testnachweise für Block 5: Unit- und Integrationstests mit Normal-, Fehler- und
+  Grenzfällen, Black-Box-Verfahren, Rückverfolgbarkeit, Coverage-Interpretation, Security-,
+  Performance- und Regressionstests, Usability-Protokoll und Eval-Set für die KI-Funktion.
+  [Arbeitsauftrag und Scope](docs/ai/prompts/10-tests.md).
+- **Werkzeug und Modell** Claude Code (Claude Opus 5.5) in VS Code.
+- **Ergebnis und betroffene Dateien** Neue Tests in `AlbumApplicationServiceTest`,
+  `PhotoApplicationServiceTest`, `FilePhotoStorageTest`; neue Testklassen `FileInputSecurityTest`,
+  `ImportBoundaryTest`, `PreviewLoadPerformanceTest`; Test-Stubs `InMemoryAlbumRepository`,
+  `StubPhotoStorage`. TESTING.md neu, `docs/testing/USABILITY.md`, `docs/ai/EVAL_SET.md`, CHANGELOG.
+- **Übernommene oder verworfene Vorschläge mit Begründung**
+  - Tests nur für fachliche Fälle; ungetestete `null`-Prüfungen und `IOException`-Pfade sind in
+    TESTING.md begründet statt mit Tests für die Coverage aufgefüllt.
+  - Die 50-MB-Grenze wird mit echten Dateien über alle Adapter geprüft, nicht nur in `ImportPolicy`.
+  - Performance-Befund: Bei 10.000 Fotos liest jeder Vorschauabruf die `album.json` zweimal
+    (hochgerechnet etwa 10 s für 100 Vorschauen). Nicht im Test-Issue behoben, weil es eine
+    Produktänderung ist; als eigenes Issue und Risiko vorgeschlagen.
+  - Usability-Test nur als Vorlage, weil die Oberfläche (#23) fehlt; keine erfundenen Ergebnisse.
+  - Eval-Set als Entwurf, weil die KI-Funktion nach ADR-004 nicht aktiviert ist.
+  - Offene Akzeptanzkriterien (UI, UC-08) sind in der Rückverfolgbarkeit als offen markiert.
+- **Überprüfung und Reviewstand** `mvnw clean verify` lokal grün (117 Tests nach dem Rebase auf die Review-Korrekturen zu #27). Teamreview ausstehend.
+
 ## Vorlage für künftige Einträge
 
 - **Issue oder PR** …
