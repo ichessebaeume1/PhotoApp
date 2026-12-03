@@ -106,6 +106,7 @@ wird im Konstruktor übergeben; Tests verwenden ein temporäres Verzeichnis (`@T
 | `<daten>/staging/<token>/original` | Import-Snapshot, wird nach dem Import und beim Start entfernt |
 | `<daten>/trash/<entryId>/files/` | Geprüfte Kopien der Originale und Vorschauen eines Papierkorbeintrags |
 | `<daten>/trash/<entryId>/manifest.json` | Commit-Markierung und Metadaten des Eintrags (Album oder einzelnes Foto) |
+| `<daten>/trash-journal/<photoId>.json` | Journal einer Fotoentfernung, vor dem Speichern des Albums geschrieben und nach dem Commit gelöscht |
 
 Beispiel `album.json` (Schema-Version 1, UTF-8, Zeitpunkte in ISO-8601/UTC):
 
@@ -176,12 +177,20 @@ Scheitert Schritt 1 oder 2, wird das Eintragsverzeichnis verworfen, alle Origina
 und der Port meldet `StorageError`; die Anwendungsservices setzen dann den aktiven Zustand zurück.
 Ein Eintragsverzeichnis ohne Manifest übernimmt die Rolle des Journals aus ADR-003.
 
+Beim Entfernen eines einzelnen Fotos steht das Foto nach dem Speichern nicht mehr im Album. Damit ein
+Absturz zwischen Speichern und Commit nichts verliert, schreibt `removePhoto` vorher über
+`PhotoStorage.recordPhotoRemoval` das Journal `trash-journal/<photoId>.json` mit den Fotometadaten.
+Nach dem Commit wird es gelöscht. Scheitert das Verschieben, bleibt es für den Wiederanlauf stehen.
+
 `recover()` ist beim Start vor Freigabe der Oberfläche aufzurufen:
 
 | Zustand nach Absturz | Wiederanlauf |
 |---|---|
 | Eintrag ohne Manifest (vor Commit) | Verzeichnis verwerfen; Originale sind vollständig |
 | Album gelöscht gespeichert, aber kein Album-Eintrag | Verschiebung in den Papierkorb fortsetzen |
+| Journal einer Fotoentfernung, Foto steht noch im Album (Absturz vor dem Speichern oder nach erfolgreichem Rollback) | Journal verwerfen; Foto bleibt aktiv |
+| Journal einer Fotoentfernung, Foto fehlt im Album, kein Eintrag | Verschiebung mit den Metadaten aus dem Journal abschließen, dann Journal löschen |
+| Journal einer Fotoentfernung, Eintrag mit Manifest vorhanden | Journal löschen |
 | Eintrag mit Manifest, Originale noch vorhanden | Originale entfernen, sofern kein aktives Album sie referenziert |
 
 `copyForRestore` kopiert die Dateien geprüft zurück; der Eintrag bleibt erhalten, bis der Aufrufer
@@ -191,6 +200,3 @@ Wiederanlauf das Album nicht erneut in den Papierkorb legt.
 Dateien, die ein aktives Album referenziert, werden nie gelöscht. Die Aufbewahrungsdauer
 (30 Tage, GR-07) wird beim Erzeugen übergeben und als `expiresAt` gespeichert.
 
-**Bekannte Grenze:** `removePhoto` speichert das Album vor dem Papierkorb-Commit. Bei einem Absturz
-genau dazwischen bleibt die Originaldatei erhalten, das Foto erscheint aber weder im Album noch im
-Papierkorb. Es geht keine Datei verloren; eine Wiederherstellung über die Oberfläche ist dann nicht möglich.

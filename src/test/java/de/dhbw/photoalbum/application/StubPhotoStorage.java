@@ -14,6 +14,8 @@ final class StubPhotoStorage implements PhotoStorage {
     int storeCount;
     int removeStoredCount;
     int movePhotoCount;
+    int recordRemovalCount;
+    boolean failRecordPhotoRemoval;
     Photo lastTrashedPhoto;
     boolean failMoveToTrash;
     boolean failMovePhotoToTrash;
@@ -49,6 +51,14 @@ final class StubPhotoStorage implements PhotoStorage {
             throw new StorageError("Papierkorb fehlgeschlagen.");
         }
         return new TrashResult(false);
+    }
+
+    @Override
+    public void recordPhotoRemoval(UUID albumId, Photo photo) {
+        recordRemovalCount++;
+        if (failRecordPhotoRemoval) {
+            throw new StorageError("Journal fehlgeschlagen.");
+        }
     }
 
     @Override

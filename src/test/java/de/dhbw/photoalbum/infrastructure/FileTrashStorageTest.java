@@ -153,6 +153,77 @@ class FileTrashStorageTest {
         assertEquals(1, app.albums.findById(albumId).photoCount());
     }
 
+    /** Simuliert einen Absturz: anders als ein StorageError löst er im Service kein Zurücksetzen aus. */
+    private static final class SimulatedCrash extends RuntimeException {
+        SimulatedCrash() {
+            super("Simulierter Absturz");
+        }
+    }
+
+    /** Review #27: Absturz nach dem Speichern des Albums ohne Foto, aber vor dem Papierkorb-Commit. */
+    @Test
+    void recoveryCompletesAPhotoRemovalInterruptedAfterTheAlbumWasSaved() throws IOException {
+        AppFixture app = new AppFixture(dataDirectory, sourceDirectory, new FileTrashStorage.FileOperations() {
+            @Override
+            public void copy(Path source, Path target) {
+                throw new SimulatedCrash();
+            }
+        });
+        UUID albumId = app.createAlbum("Album");
+        Photo photo = app.photo(albumId, app.importPhoto(albumId, "Entfernt").id());
+
+        assertThrows(SimulatedCrash.class, () -> app.photoService.removePhoto(albumId, photo.id(), app.version(albumId)));
+        assertEquals(0, app.albums.findById(albumId).photoCount(), "Album ist bereits ohne das Foto gespeichert");
+        assertEquals(List.of(), app.trash.findAll());
+
+        AppFixture restarted = new AppFixture(dataDirectory, sourceDirectory);
+        FileTrashStorage.RecoveryResult result = restarted.trash.recover();
+
+        assertEquals(1, result.completedPhotoRemovals());
+        TrashEntry entry = restarted.trash.findAll().get(0);
+        assertEquals(photo.id(), entry.photoId());
+        assertEquals(AppFixture.NOW, entry.deletedAt());
+        Photo inTrash = restarted.trash.findPhoto(entry.id());
+        assertEquals("Entfernt", inTrash.title());
+        assertEquals(photo.hash(), inTrash.hash());
+        assertFalse(restarted.exists(photo.storageRef()), "Original liegt jetzt im Papierkorb");
+        assertEquals(0, entriesIn(dataDirectory.resolve("trash-journal")));
+    }
+
+    /** Review #27: Absturz nach dem Journal, aber vor dem Speichern des Albums; das Foto bleibt aktiv. */
+    @Test
+    void recoveryDiscardsTheJournalWhenTheAlbumStillContainsThePhoto() throws IOException {
+        AppFixture app = new AppFixture(dataDirectory, sourceDirectory);
+        UUID albumId = app.createAlbum("Album");
+        Photo photo = app.photo(albumId, app.importPhoto(albumId, "Bleibt").id());
+        app.trash.recordPhotoRemoval(albumId, photo);
+
+        FileTrashStorage.RecoveryResult result = new AppFixture(dataDirectory, sourceDirectory).trash.recover();
+
+        assertEquals(new FileTrashStorage.RecoveryResult(0, 0, 0, 0), result);
+        assertEquals(1, app.albums.findById(albumId).photoCount());
+        assertTrue(app.exists(photo.storageRef()));
+        assertEquals(List.of(), app.trash.findAll());
+        assertEquals(0, entriesIn(dataDirectory.resolve("trash-journal")));
+    }
+
+    /** Absturz nach dem Papierkorb-Commit, bevor das Journal gelöscht wurde: kein zweiter Eintrag. */
+    @Test
+    void recoveryDropsTheJournalOfAnAlreadyCommittedPhotoRemoval() throws IOException {
+        AppFixture app = new AppFixture(dataDirectory, sourceDirectory);
+        UUID albumId = app.createAlbum("Album");
+        Photo photo = app.photo(albumId, app.importPhoto(albumId, "Weg").id());
+        app.photoService.removePhoto(albumId, photo.id(), app.version(albumId));
+        assertEquals(0, entriesIn(dataDirectory.resolve("trash-journal")), "Journal ist nach dem Commit erledigt");
+        app.trash.recordPhotoRemoval(albumId, photo);
+
+        FileTrashStorage.RecoveryResult result = app.trash.recover();
+
+        assertEquals(0, result.completedPhotoRemovals());
+        assertEquals(1, app.trash.findAll().size());
+        assertEquals(0, entriesIn(dataDirectory.resolve("trash-journal")));
+    }
+
     /** Review #27, Regression: Album löschen → endgültig löschen → Neustart; das Album kommt nicht zurück. */
     @Test
     void purgedAlbumStaysGoneAfterRestart() throws IOException {
@@ -166,7 +237,7 @@ class FileTrashStorageTest {
         AppFixture restarted = new AppFixture(dataDirectory, sourceDirectory);
         FileTrashStorage.RecoveryResult result = restarted.trash.recover();
 
-        assertEquals(new FileTrashStorage.RecoveryResult(0, 0, 0), result);
+        assertEquals(new FileTrashStorage.RecoveryResult(0, 0, 0, 0), result);
         assertEquals(List.of(), restarted.trash.findAll());
         assertEquals(List.of(), restarted.albums.allAlbumIds());
         assertThrows(AlbumNotFound.class, () -> restarted.albums.findById(albumId));
@@ -239,7 +310,7 @@ class FileTrashStorageTest {
 
         FileTrashStorage.RecoveryResult result = app.trash.recover();
 
-        assertEquals(new FileTrashStorage.RecoveryResult(1, 0, 0), result);
+        assertEquals(new FileTrashStorage.RecoveryResult(1, 0, 0, 0), result);
         assertEquals(0, entriesIn(dataDirectory.resolve("trash")));
         assertTrue(app.exists(photo.storageRef()));
     }
@@ -258,7 +329,7 @@ class FileTrashStorageTest {
         assertEquals(1, result.resumedAlbumMoves());
         assertEquals(albumId, app.trash.findAll().get(0).albumId());
         assertFalse(app.exists(photo.storageRef()));
-        assertEquals(new FileTrashStorage.RecoveryResult(0, 0, 0), app.trash.recover());
+        assertEquals(new FileTrashStorage.RecoveryResult(0, 0, 0, 0), app.trash.recover());
     }
 
     @Test
@@ -324,7 +395,7 @@ class FileTrashStorageTest {
         AppFixture app = new AppFixture(dataDirectory, sourceDirectory);
 
         assertEquals(List.of(), app.trash.findAll());
-        assertEquals(new FileTrashStorage.RecoveryResult(0, 0, 0), app.trash.recover());
+        assertEquals(new FileTrashStorage.RecoveryResult(0, 0, 0, 0), app.trash.recover());
     }
 
     private Path trashFile(UUID entryId, String fileName) {

@@ -2,6 +2,7 @@ package de.dhbw.photoalbum.infrastructure;
 
 import de.dhbw.photoalbum.application.TrashEntry;
 import de.dhbw.photoalbum.application.TrashResult;
+import de.dhbw.photoalbum.application.error.AlbumNotFound;
 import de.dhbw.photoalbum.application.error.PersistenceError;
 import de.dhbw.photoalbum.application.error.PhotoNotFound;
 import de.dhbw.photoalbum.application.error.StorageError;
@@ -32,6 +33,10 @@ import java.util.UUID;
  * {@code manifest.json} atomar schreiben (Commit), erst danach die Originale entfernen.
  * Ein Eintragsverzeichnis ohne Manifest ist ein nicht abgeschlossener Vorgang; es dient als
  * Journal und wird beim Wiederanlauf ({@link #recover()}) verworfen, die Originale sind dann vollständig.
+ * Beim Entfernen eines Fotos wird zusätzlich vor dem Speichern des Albums
+ * {@code trash-journal/<photoId>.json} geschrieben ({@link PhotoRemovalJournal}); so kann der
+ * Wiederanlauf ein Foto, das schon aus dem gespeicherten Album entfernt, aber noch nicht im
+ * Papierkorb ist, nachträglich in den Papierkorb legen.
  */
 public final class FileTrashStorage implements TrashStorage {
     private static final System.Logger LOG = System.getLogger(FileTrashStorage.class.getName());
@@ -50,10 +55,12 @@ public final class FileTrashStorage implements TrashStorage {
     }
 
     /** Ergebnis eines Wiederanlaufs, für Log und Tests. */
-    public record RecoveryResult(int discardedIncompleteEntries, int resumedAlbumMoves, int removedLeftoverFiles) {}
+    public record RecoveryResult(int discardedIncompleteEntries, int resumedAlbumMoves, int removedLeftoverFiles,
+                                 int completedPhotoRemovals) {}
 
     private final Path dataDirectory;
     private final Path trashDirectory;
+    private final Path journalDirectory;
     private final FileAlbumRepository albums;
     private final Clock clock;
     private final Duration retention;
@@ -70,6 +77,7 @@ public final class FileTrashStorage implements TrashStorage {
                      FileOperations files) {
         this.dataDirectory = Objects.requireNonNull(dataDirectory, "Datenverzeichnis fehlt").toAbsolutePath().normalize();
         this.trashDirectory = this.dataDirectory.resolve("trash");
+        this.journalDirectory = this.dataDirectory.resolve("trash-journal");
         this.albums = Objects.requireNonNull(albums, "AlbumRepository fehlt");
         this.clock = Objects.requireNonNull(clock, "Clock fehlt");
         this.retention = Objects.requireNonNull(retention, "Aufbewahrungsdauer fehlt");
@@ -85,10 +93,31 @@ public final class FileTrashStorage implements TrashStorage {
         return move(manifest(album.id(), null, album.name(), album.deletedAt(), photos));
     }
 
-    /** Verschiebt ein bereits aus dem Album entferntes Foto in den Papierkorb. */
+    /** Schreibt das Journal für das Entfernen eines Fotos, bevor das Album gespeichert wird (ADR-003). */
+    void recordPhotoRemoval(UUID albumId, Photo photo) {
+        Objects.requireNonNull(albumId, "Album-ID fehlt");
+        Objects.requireNonNull(photo, "Foto fehlt");
+        PhotoRemovalJournal journal = new PhotoRemovalJournal(PhotoRemovalJournal.CURRENT_SCHEMA_VERSION, albumId,
+                clock.instant().toString(), PhotoDocument.from(photo));
+        try {
+            DataFiles.writeAtomically(journalFile(photo.id()),
+                    target -> JsonSupport.MAPPER.writeValue(target.toFile(), journal));
+        } catch (IOException e) {
+            LOG.log(System.Logger.Level.ERROR, "Journal für Fotoentfernung nicht geschrieben: " + photo.id(), e);
+            throw new StorageError("Das Entfernen konnte nicht vorbereitet werden. Das Foto bleibt im Album.", e);
+        }
+    }
+
+    /**
+     * Verschiebt ein bereits aus dem Album entferntes Foto in den Papierkorb. Nach dem Commit ist das
+     * Journal erledigt. Scheitert das Verschieben, bleibt es für den Wiederanlauf bestehen.
+     */
     TrashResult movePhoto(UUID albumId, Photo photo) {
         Objects.requireNonNull(photo, "Foto fehlt");
-        return move(manifest(albumId, photo.id(), photo.title(), clock.instant(), List.of(PhotoDocument.from(photo))));
+        TrashResult result = move(manifest(albumId, photo.id(), photo.title(), clock.instant(),
+                List.of(PhotoDocument.from(photo))));
+        DataFiles.deleteQuietly(journalFile(photo.id()));
+        return result;
     }
 
     @Override
@@ -164,11 +193,13 @@ public final class FileTrashStorage implements TrashStorage {
 
     /**
      * Wiederanlauf beim Start, vor Freigabe der Oberfläche (ADR-003): nicht abgeschlossene Einträge
-     * verwerfen, Papierkorb-Verschiebungen gelöschter Alben fortsetzen und Originale nach einem
+     * verwerfen, journalisierte Fotoentfernungen abschließen oder verwerfen,
+     * Papierkorb-Verschiebungen gelöschter Alben fortsetzen und Originale nach einem
      * Commit bereinigen. Originale aktiver Alben werden nie entfernt.
      */
     public RecoveryResult recover() {
         int discarded = discardIncompleteEntries();
+        int completedRemovals = completePhotoRemovals();
         Set<UUID> albumsInTrash = new HashSet<>();
         for (TrashManifest manifest : committedManifests()) {
             if (manifest.photoId() == null) {
@@ -199,7 +230,7 @@ public final class FileTrashStorage implements TrashStorage {
         for (TrashManifest manifest : committedManifests()) {
             removed += removeUnreferencedOriginals(manifest, active);
         }
-        RecoveryResult result = new RecoveryResult(discarded, resumed, removed);
+        RecoveryResult result = new RecoveryResult(discarded, resumed, removed, completedRemovals);
         LOG.log(System.Logger.Level.INFO, "Wiederanlauf Papierkorb: " + result);
         return result;
     }
@@ -320,6 +351,84 @@ public final class FileTrashStorage implements TrashStorage {
 
     private static String fileName(String reference) {
         return Path.of(reference).getFileName().toString();
+    }
+
+    /**
+     * Wertet jedes Journal aus: Liegt das Foto schon im Papierkorb oder steht es noch im Album, wird
+     * das Journal verworfen. Sonst wird das Verschieben abgeschlossen. Scheitert es, bleibt das
+     * Journal für den nächsten Start erhalten.
+     */
+    private int completePhotoRemovals() {
+        Set<UUID> photosInTrash = new HashSet<>();
+        for (TrashManifest manifest : committedManifests()) {
+            if (manifest.photoId() != null) {
+                photosInTrash.add(manifest.photoId());
+            }
+        }
+        int completed = 0;
+        for (Path file : journalFiles()) {
+            try {
+                PhotoRemovalJournal journal = readJournal(file);
+                Photo photo = journal.photo().toPhoto();
+                boolean moved = !photosInTrash.contains(photo.id()) && albums.withAlbumLock(journal.albumId(), () -> {
+                    if (albumStillContains(journal.albumId(), photo.id())) {
+                        return false;
+                    }
+                    move(manifest(journal.albumId(), photo.id(), photo.title(), Instant.parse(journal.removedAt()),
+                            List.of(journal.photo())));
+                    return true;
+                });
+                DataFiles.deleteQuietly(file);
+                completed += moved ? 1 : 0;
+            } catch (IOException | RuntimeException e) {
+                LOG.log(System.Logger.Level.ERROR, "Journal für Fotoentfernung nicht ausgewertet: " + file, e);
+            }
+        }
+        return completed;
+    }
+
+    private boolean albumStillContains(UUID albumId, UUID photoId) {
+        try {
+            return albums.findById(albumId).findPhotoById(photoId).isPresent();
+        } catch (AlbumNotFound e) {
+            LOG.log(System.Logger.Level.WARNING, "Album zum Journal fehlt, Journal wird verworfen: " + albumId);
+            return true;
+        }
+    }
+
+    private static PhotoRemovalJournal readJournal(Path file) throws IOException {
+        PhotoRemovalJournal journal = JsonSupport.MAPPER.readValue(file.toFile(), PhotoRemovalJournal.class);
+        if (journal.schemaVersion() != PhotoRemovalJournal.CURRENT_SCHEMA_VERSION) {
+            throw new IOException("Unbekannte Schema-Version " + journal.schemaVersion());
+        }
+        return journal;
+    }
+
+    /** Journaldateien; Reste abgebrochener Schreibvorgänge (*.tmp) werden dabei entfernt. */
+    private List<Path> journalFiles() {
+        if (Files.notExists(journalDirectory)) {
+            return List.of();
+        }
+        List<Path> journals = new ArrayList<>();
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(journalDirectory)) {
+            for (Path file : stream) {
+                String name = file.getFileName().toString();
+                if (name.endsWith(".tmp")) {
+                    DataFiles.deleteQuietly(file);
+                } else if (name.endsWith(".json")) {
+                    journals.add(file);
+                }
+            }
+        } catch (IOException e) {
+            LOG.log(System.Logger.Level.ERROR, "Journal nicht lesbar: " + journalDirectory, e);
+            throw new PersistenceError("Das Journal des Papierkorbs konnte nicht gelesen werden.", e);
+        }
+        journals.sort(Comparator.naturalOrder());
+        return journals;
+    }
+
+    private Path journalFile(UUID photoId) {
+        return journalDirectory.resolve(photoId + ".json");
     }
 
     private int discardIncompleteEntries() {

@@ -72,9 +72,24 @@ class PhotoApplicationServiceTest {
 
         service.removePhoto(albumId, added.id(), version);
 
+        assertEquals(1, photos.recordRemovalCount);
         assertEquals(added.id(), photos.lastTrashedPhoto.id());
         assertEquals("Für den Papierkorb", photos.lastTrashedPhoto.title());
         assertEquals(0, albums.findById(albumId).photoCount());
+    }
+
+    /** Review #27: Scheitert das Journal, wird weder das Album gespeichert noch der Papierkorb berührt. */
+    @Test
+    void failedRemovalJournalLeavesAlbumAndTrashUntouched() {
+        PhotoView added = service.addPhoto(command("Bleibt"));
+        long version = albums.findById(albumId).version();
+        photos.failRecordPhotoRemoval = true;
+
+        assertThrows(StorageError.class, () -> service.removePhoto(albumId, added.id(), version));
+
+        assertEquals(1, albums.findById(albumId).photoCount());
+        assertEquals(version, albums.findById(albumId).version());
+        assertEquals(0, photos.movePhotoCount);
     }
 
     @Test

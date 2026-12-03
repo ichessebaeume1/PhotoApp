@@ -120,6 +120,11 @@ public final class FilePhotoStorage implements PhotoStorage {
     }
 
     @Override
+    public void recordPhotoRemoval(UUID albumId, Photo photo) {
+        trash.recordPhotoRemoval(albumId, photo);
+    }
+
+    @Override
     public TrashResult movePhotoToTrash(UUID albumId, Photo photo) {
         return trash.movePhoto(albumId, photo);
     }

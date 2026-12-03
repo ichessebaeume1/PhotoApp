@@ -41,6 +41,14 @@ public interface PhotoStorage {
     TrashResult moveToTrash(UUID albumId);
 
     /**
+     * Hält das Entfernen eines Fotos dauerhaft fest, bevor das Album ohne das Foto gespeichert wird
+     * (Journal nach ADR-003). Stürzt die Anwendung vor dem Papierkorb-Commit ab, schließt der
+     * Wiederanlauf das Verschieben ab, wenn das Foto nicht mehr im gespeicherten Album steht, und
+     * verwirft das Journal sonst. Ein Fehler hier lässt Album und Dateien unverändert.
+     */
+    void recordPhotoRemoval(UUID albumId, Photo photo);
+
+    /**
      * Legt ein einzelnes Foto nach demselben Copy-before-delete-Vertrag in den Papierkorb.
      * Das Foto wird übergeben, weil es zu diesem Zeitpunkt bereits nicht mehr im gespeicherten
      * Album steht; der Papierkorb braucht seine Metadaten für die Wiederherstellung.

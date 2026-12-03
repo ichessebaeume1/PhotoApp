@@ -377,6 +377,11 @@ class FileAlbumRepositoryTest {
         }
 
         @Override
+        public void recordPhotoRemoval(UUID albumId, Photo photo) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public TrashResult movePhotoToTrash(UUID albumId, Photo photo) {
             throw new UnsupportedOperationException();
         }
