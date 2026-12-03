@@ -112,6 +112,40 @@ class ImportSnapshotTest {
         assertEquals("SVG", inspector.inspect(stage(TestImages.svg(sourceDirectory, "c.svg"))).detectedFormat());
     }
 
+    /** Review #27: SVG zählt nur als wohlgeformtes XML mit Wurzel svg; DTD-Verweise werden nicht geladen. */
+    @Test
+    void svgIsOnlyDetectedForWellFormedXmlWithAnSvgRoot() throws IOException {
+        Path broken = TestImages.text(sourceDirectory, "kaputt.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"><g></svg>");
+        Path truncated = TestImages.text(sourceDirectory, "abgeschnitten.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect");
+        Path html = TestImages.text(sourceDirectory, "seite.svg",
+                "<html><body><svg xmlns=\"http://www.w3.org/2000/svg\"></svg></body></html>");
+        Path withDoctype = TestImages.text(sourceDirectory, "editor.svg", """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+                <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>
+                """);
+
+        assertNull(inspector.inspect(stage(broken)).detectedFormat());
+        assertNull(inspector.inspect(stage(truncated)).detectedFormat());
+        assertNull(inspector.inspect(stage(html)).detectedFormat());
+        assertEquals("SVG", inspector.inspect(stage(withDoctype)).detectedFormat());
+    }
+
+    /** SVG mit Entity-Bombe („Billion Laughs“) scheitert an den Parser-Grenzen und gilt nicht als SVG. */
+    @Test
+    void svgEntityExpansionBombIsNotDetectedAsSvg() throws IOException {
+        StringBuilder doctype = new StringBuilder("<!DOCTYPE svg [<!ENTITY l0 \"ha\">");
+        for (int level = 1; level <= 10; level++) {
+            doctype.append("<!ENTITY l").append(level).append(" \"")
+                    .append(("&l" + (level - 1) + ";").repeat(10)).append("\">");
+        }
+        doctype.append("]>");
+        Path bomb = TestImages.text(sourceDirectory, "bombe.svg",
+                doctype + "<svg xmlns=\"http://www.w3.org/2000/svg\"><text>&l10;</text></svg>");
+
+        assertNull(inspector.inspect(stage(bomb)).detectedFormat());
+    }
+
     @Test
     void unsupportedOrDisguisedContentHasNoFormatAndIsRejectedByThePolicy() throws IOException {
         StagedImage textAsJpg = stage(TestImages.text(sourceDirectory, "text.jpg", "kein Bild"));

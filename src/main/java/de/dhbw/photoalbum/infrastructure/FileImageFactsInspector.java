@@ -4,6 +4,7 @@ import de.dhbw.photoalbum.application.StagedImage;
 import de.dhbw.photoalbum.application.error.InspectionError;
 import de.dhbw.photoalbum.application.port.ImageFactsInspector;
 import de.dhbw.photoalbum.domain.ImageFacts;
+import java.io.CharConversionException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -16,11 +17,20 @@ import java.util.Objects;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.ParserConfigurationException;
+import javax.xml.parsers.SAXParser;
+import javax.xml.parsers.SAXParserFactory;
+import org.xml.sax.Attributes;
+import org.xml.sax.SAXException;
+import org.xml.sax.helpers.DefaultHandler;
 
 /**
  * Ermittelt Größe und tatsächliches Format anhand des Inhalts, nicht der Dateiendung.
  * JPEG und PNG werden an ihrer Signatur erkannt und müssen einen lesbaren Bildkopf haben.
- * SVG wird als Text mit einem {@code <svg}-Element erkannt. Unbekannte Inhalte liefern
+ * SVG muss wohlgeformtes XML mit dem Wurzelelement {@code svg} sein; geprüft wird mit einem
+ * SAX-Parser ohne externe Entitäten und ohne Nachladen von DTDs (kein XXE, kein Netzzugriff).
+ * Das SVG wird dabei nur gelesen, nie gerendert. Unbekannte Inhalte liefern
  * kein Format; die Entscheidung trifft {@link de.dhbw.photoalbum.domain.ImportPolicy}.
  */
 public final class FileImageFactsInspector implements ImageFactsInspector {
@@ -56,7 +66,7 @@ public final class FileImageFactsInspector implements ImageFactsInspector {
         if (startsWith(head, PNG_SIGNATURE)) {
             return hasReadableRasterHeader(file) ? PNG : null;
         }
-        return looksLikeSvg(head) ? SVG : null;
+        return looksLikeSvg(head) && isWellFormedSvg(file) ? SVG : null;
     }
 
     private static byte[] readHead(Path file) throws IOException {
@@ -98,5 +108,47 @@ public final class FileImageFactsInspector implements ImageFactsInspector {
         }
         text = text.stripLeading();
         return text.startsWith("<") && text.toLowerCase(Locale.ROOT).contains("<svg");
+    }
+
+    /** Liest die ganze Datei als XML; nur ein vollständig wohlgeformtes Dokument mit Wurzel svg zählt. */
+    private static boolean isWellFormedSvg(Path file) throws IOException {
+        SAXParser parser;
+        try {
+            parser = secureParserFactory().newSAXParser();
+            parser.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            parser.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+        } catch (ParserConfigurationException | SAXException e) {
+            throw new IOException("XML-Parser nicht verfügbar", e);
+        }
+        RootElement root = new RootElement();
+        try (InputStream in = Files.newInputStream(file)) {
+            parser.parse(in, root);
+        } catch (SAXException | CharConversionException e) {
+            return false;
+        }
+        return "svg".equals(root.name);
+    }
+
+    private static SAXParserFactory secureParserFactory() throws ParserConfigurationException, SAXException {
+        SAXParserFactory factory = SAXParserFactory.newInstance();
+        factory.setNamespaceAware(true);
+        factory.setXIncludeAware(false);
+        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        return factory;
+    }
+
+    /** Merkt sich den Namen des Wurzelelements. */
+    private static final class RootElement extends DefaultHandler {
+        private String name;
+
+        @Override
+        public void startElement(String uri, String localName, String qualifiedName, Attributes attributes) {
+            if (name == null) {
+                name = localName.isEmpty() ? qualifiedName : localName;
+            }
+        }
     }
 }

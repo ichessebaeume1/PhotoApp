@@ -106,6 +106,20 @@ class PhotoImportAcceptanceTest {
         assertEquals(List.of(), filesIn(dataDirectory.resolve("staging")));
     }
 
+    /** AK-01.10, Review #27: Eine beschädigte SVG ohne gültiges XML wird ohne Dateireste abgelehnt. */
+    @Test
+    void brokenSvgIsRejectedWithoutAnyStoredFile() throws IOException {
+        Path brokenSvg = TestImages.text(sourceDirectory, "kaputt.svg",
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\"></svg>");
+
+        assertThrows(ValidationError.class, () -> service().addPhoto(
+                new AddPhotoCommand(albumId, TestImages.source(brokenSvg), "Kaputt", null)));
+
+        assertEquals(0, new FileAlbumRepository(dataDirectory).findById(albumId).photoCount());
+        assertEquals(List.of(), filesIn(dataDirectory.resolve("photos")));
+        assertEquals(List.of(), filesIn(dataDirectory.resolve("staging")));
+    }
+
     /** Baut die Adapter wie beim Anwendungsstart neu auf. */
     private PhotoApplicationService service() {
         FileAlbumRepository albums = new FileAlbumRepository(dataDirectory);

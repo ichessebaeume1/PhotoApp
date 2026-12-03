@@ -149,8 +149,10 @@ Importports um und teilen sich eine `StagingArea`, damit Prüfung, Hash und Abla
   Bei Überschreitung oder Fehler bleibt keine Teilkopie zurück. `removeLeftovers()` ist beim
   Anwendungsstart aufzurufen und entfernt Reste früherer Läufe (ADR-003).
 - **Formaterkennung:** nach Inhalt, nicht nach Dateiendung. JPEG und PNG über die Dateisignatur
-  und einen lesbaren Bildkopf, SVG als Text mit `<svg`-Element. Unbekannter Inhalt liefert kein
-  Format; `ImportPolicy` lehnt ihn ab.
+  und einen lesbaren Bildkopf. SVG muss vollständig wohlgeformtes XML mit Wurzelelement `svg` sein;
+  der SAX-Parser des JDK lädt dabei keine externen Entitäten oder DTDs (kein XXE, kein Netzzugriff)
+  und begrenzt Entity-Expansionen. Unbekannter oder beschädigter Inhalt liefert kein Format;
+  `ImportPolicy` lehnt ihn ab.
 - **Ablage:** Original und Vorschau werden jeweils über temporäre Datei und atomares Umbenennen
   geschrieben. Scheitert die Vorschau, wird auch das Original entfernt (keine halbe Ablage).
   Große Bilder werden für die Vorschau mit Subsampling gelesen.
