@@ -112,18 +112,26 @@ public final class FileTrashStorage implements TrashStorage {
 
     /**
      * Kopiert die Dateien des Eintrags an ihre ursprünglichen Orte zurück und prüft sie byteweise.
-     * Der Eintrag bleibt vollständig erhalten, bis {@link #purge(UUID)} aufgerufen wird.
+     * Vorher wird geprüft, dass jede im Manifest referenzierte Kopie vorhanden und lesbar ist;
+     * fehlt eine, wird nichts zurückkopiert. Der Eintrag bleibt vollständig erhalten, bis
+     * {@link #purge(UUID)} aufgerufen wird.
      */
     @Override
     public void copyForRestore(UUID entryId) {
         TrashManifest manifest = readManifest(entryId);
         Path entryFiles = trashDirectory.resolve(entryId.toString()).resolve(FILES);
+        List<String> references = references(manifest);
+        for (String reference : references) {
+            Path copy = entryFiles.resolve(fileName(reference));
+            if (!Files.isRegularFile(copy) || !Files.isReadable(copy)) {
+                LOG.log(System.Logger.Level.ERROR, "Kopie im Papierkorb fehlt oder ist nicht lesbar: " + copy);
+                throw new StorageError(
+                        "Eine Datei im Papierkorb fehlt oder ist nicht lesbar. Es wurde nichts wiederhergestellt.");
+            }
+        }
         try {
-            for (String reference : references(manifest)) {
+            for (String reference : references) {
                 Path copy = entryFiles.resolve(fileName(reference));
-                if (!Files.isRegularFile(copy)) {
-                    continue;
-                }
                 Path target = DataFiles.resolveReference(dataDirectory, reference);
                 if (Files.isRegularFile(target) && Files.mismatch(copy, target) == -1) {
                     continue;

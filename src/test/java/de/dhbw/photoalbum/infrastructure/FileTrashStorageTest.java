@@ -152,6 +152,23 @@ class FileTrashStorageTest {
         assertEquals(1, app.albums.findById(albumId).photoCount());
     }
 
+    /** Review #27: Fehlt eine Kopie, meldet das Zurückkopieren einen Fehler und stellt nichts teilweise her. */
+    @Test
+    void restoreWithAMissingCopyFailsWithoutRestoringAnyFile() throws IOException {
+        AppFixture app = new AppFixture(dataDirectory, sourceDirectory);
+        UUID albumId = app.createAlbum("Album");
+        Photo photo = app.photo(albumId, app.importPhoto(albumId, "Unvollständig").id());
+        app.photoService.removePhoto(albumId, photo.id(), app.version(albumId));
+        UUID entryId = app.trash.findAll().get(0).id();
+        Files.delete(trashFile(entryId, photo.id().toString()));
+
+        assertThrows(StorageError.class, () -> app.trash.copyForRestore(entryId));
+
+        assertFalse(app.exists(photo.storageRef()));
+        assertFalse(app.exists(photo.previewRef()), "auch die vorhandene Vorschau wird nicht zurückkopiert");
+        assertEquals(List.of(entryId), app.trash.findAll().stream().map(TrashEntry::id).toList());
+    }
+
     @Test
     void purgeDeletesTheEntryPermanently() throws IOException {
         AppFixture app = new AppFixture(dataDirectory, sourceDirectory);
