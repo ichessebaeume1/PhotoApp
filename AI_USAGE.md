@@ -122,6 +122,32 @@ Dieses Protokoll hält fest, wie KI bei der Projektarbeit eingesetzt wurde und w
   - Testbilder werden im Test erzeugt statt als Binärdateien eingecheckt.
 - **Überprüfung und Reviewstand** `mvnw clean verify` lokal grün (68 Tests). Teamreview ausstehend.
 
+## Issue #22 – Lokale Datenhaltung, Teil 3 (Papierkorb und Wiederanlauf)
+
+- **Aufgabe/Ziel** Papierkorb im Dateisystem nach ADR-003: Verschieben mit Copy-before-delete,
+  Auflisten, Zurückkopieren, endgültiges Löschen und Wiederanlauf nach Absturz.
+  [Arbeitsauftrag und Scope](docs/ai/prompts/22-file-trash-storage.md).
+- **Werkzeug und Modell** Claude Code (Claude Opus 5.5) in VS Code.
+- **Ergebnis und betroffene Dateien** `FileTrashStorage`, `TrashManifest`, `DataFiles`, `JsonSupport`
+  in `infrastructure`; Port `PhotoStorage.movePhotoToTrash` und `PhotoApplicationService`;
+  `FileTrashStorageTest`, `TrashServiceIntegrationTest`, `AppFixture`; ARCHITECTURE.md, ADR-003,
+  SCHNITTSTELLEN.md, README, TESTING, CHANGELOG.
+- **Übernommene oder verworfene Vorschläge mit Begründung**
+  - Port-Korrektur: `movePhotoToTrash(albumId, photo)` statt `photoId`, weil das Foto nach dem
+    Speichern nicht mehr im Album steht und sonst nicht wiederherstellbar wäre. Verworfen: die
+    Reihenfolge in `removePhoto` umzudrehen, da ADR-003 „zuerst Status speichern“ festlegt.
+  - Das Eintragsverzeichnis ohne Manifest dient als Journal; das atomar geschriebene Manifest ist
+    der Commit. Verworfen: eine separate Journaldatei, weil sie für den Wiederanlauf keine
+    zusätzliche Information liefert.
+  - Byteweiser Vergleich jeder Kopie vor dem Commit und Prüfung des freien Speichers (ADR-003).
+  - Dateien, die ein aktives Album referenziert, werden nie gelöscht, auch nicht beim Wiederanlauf.
+  - Die Aufbewahrungsdauer wird von außen übergeben, damit die 30-Tage-Regel nicht in der
+    Infrastruktur festgeschrieben ist.
+  - Nicht umgesetzt: Anwendungslogik für UC-08 (`ManageTrashUseCase`), weil sie zur
+    Anwendungsschicht gehört und nicht zu diesem Infrastruktur-Issue.
+  - Gemeinsame Hilfen (`DataFiles`, `JsonSupport`) als eigener, verhaltensneutraler Refactoring-Commit.
+- **Überprüfung und Reviewstand** `mvnw clean verify` lokal grün (84 Tests). Teamreview ausstehend.
+
 ## Vorlage für künftige Einträge
 
 - **Issue oder PR** …

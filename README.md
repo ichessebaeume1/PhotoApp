@@ -23,7 +23,7 @@ Der JaCoCo-Bericht liegt unter `target/site/jacoco/index.html`. In der IDE läss
 ## Implementierungsstand
 vom 03.12.2026
 
-Beim Start öffnet sich die Swing-Platzhalteroberfläche. In Umgebungen ohne grafische Oberfläche gibt die Anwendung eine Meldung aus. `Album` und `Photo` erzwingen die fachlichen Regeln; das Album versioniert erfolgreiche Zustandsänderungen. Die Anwendungsservices implementieren Albumverwaltung, Fotoimport, Vorschauzugriff, Metadatenänderungen sowie das Entfernen und Löschen über die Ports. `FileAlbumRepository` speichert Alben als JSON im lokalen Dateisystem; Fotos werden mit Formaterkennung, SHA-256 und Vorschaubildern unverändert abgelegt ([Speicherformat](ARCHITECTURE.md#7-speicherformat-der-albummetadaten)). Papierkorb und Wiederherstellung sowie die Verdrahtung mit der Oberfläche sind noch nicht implementiert.
+Beim Start öffnet sich die Swing-Platzhalteroberfläche. In Umgebungen ohne grafische Oberfläche gibt die Anwendung eine Meldung aus. `Album` und `Photo` erzwingen die fachlichen Regeln; das Album versioniert erfolgreiche Zustandsänderungen. Die Anwendungsservices implementieren Albumverwaltung, Fotoimport, Vorschauzugriff, Metadatenänderungen sowie das Entfernen und Löschen über die Ports. `FileAlbumRepository` speichert Alben als JSON im lokalen Dateisystem; Fotos werden mit Formaterkennung, SHA-256 und Vorschaubildern unverändert abgelegt ([Speicherformat](ARCHITECTURE.md#7-speicherformat-der-albummetadaten)). Der Papierkorb im Dateisystem kopiert vor dem Löschen, prüft die Kopien und setzt nach einem Absturz beim Start fort. Noch nicht implementiert sind die Anwendungslogik für die Wiederherstellung aus dem Papierkorb (UC-08) und die Verdrahtung mit der Oberfläche.
 
 
 Der Prüfungsumfang umfasst Windows, macOS und Linux. Auf diesen Plattformen führt die CI den Maven-Build mit Java 21 aus. Cloud, Web, Mobile und Videos liegen außerhalb des aktuellen Prüfungsumfangs.
@@ -33,7 +33,7 @@ Der Prüfungsumfang umfasst Windows, macOS und Linux. Auf diesen Plattformen fü
 | `src/main/java/de/dhbw/photoalbum/domain` | Domänenklassen und fachliche Regeln für Alben, Fotos und Import |
 | `src/main/java/de/dhbw/photoalbum/application` | Anwendungsfälle, Ports, DTOs und Services |
 | `src/main/java/de/dhbw/photoalbum/ui` | Swing-Platzhalter in `Main` |
-| `src/main/java/de/dhbw/photoalbum/infrastructure` | Dateisystem-Adapter für Alben, Fotoimport, Hash und Vorschauen |
+| `src/main/java/de/dhbw/photoalbum/infrastructure` | Dateisystem-Adapter für Alben, Fotoimport, Hash, Vorschauen und Papierkorb |
 | `src/test/java` | Domänen- und Anwendungsservicetests mit In-Memory-Stubs, Integrationstests der Infrastruktur mit `@TempDir` |
 | `docs/` | Architekturentscheidungen, UML-Diagramme und Entwurfsdetails |
 

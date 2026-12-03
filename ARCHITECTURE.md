@@ -86,8 +86,9 @@ Vorhanden sind die Swing-Platzhalteroberfläche, die fachlichen Album-/Fotoregel
 Anwendungsservices für Albumverwaltung, Fotoimport, Vorschauen, Metadaten, Entfernen und
 Albumlöschung (#21). Services arbeiten ausschließlich gegen die Verträge für Use Cases, Ports
 und fachliche Fehler (#20). `FileAlbumRepository` speichert Alben im Dateisystem (#22, siehe
-Abschnitt 7), Fotoimport, Ablage und Vorschauen übernehmen die Dateisystem-Adapter aus #22.
-Papierkorb und Wiederanlauf nach ADR-003 folgen im nächsten Schritt. Die noch zu
+Abschnitt 7), Fotoimport, Ablage, Vorschauen, Papierkorb und Wiederanlauf übernehmen die
+Dateisystem-Adapter aus #22. Die Anwendungslogik für UC-08 (`ManageTrashUseCase`: Wiederherstellungsregeln
+nach GR-08, automatische Bereinigung nach A-10) ist noch nicht umgesetzt. Die noch zu
 bestätigenden Annahmen und offenen Entwurfsfragen stehen unter
 [Offene Entscheidungen](docs/design/OFFENE_ENTSCHEIDUNGEN.md). Das Teamreview steht aus.
 
@@ -103,6 +104,8 @@ wird im Konstruktor übergeben; Tests verwenden ein temporäres Verzeichnis (`@T
 | `<daten>/photos/<photoId>` | Unverändertes Original (NFA-04); `storageRef` = `photos/<photoId>` |
 | `<daten>/previews/<photoId>.png` | Vorschau, längste Kante höchstens 320 px; nur für JPEG/PNG |
 | `<daten>/staging/<token>/original` | Import-Snapshot, wird nach dem Import und beim Start entfernt |
+| `<daten>/trash/<entryId>/files/` | Geprüfte Kopien der Originale und Vorschauen eines Papierkorbeintrags |
+| `<daten>/trash/<entryId>/manifest.json` | Commit-Markierung und Metadaten des Eintrags (Album oder einzelnes Foto) |
 
 Beispiel `album.json` (Schema-Version 1, UTF-8, Zeitpunkte in ISO-8601/UTC):
 
@@ -157,5 +160,33 @@ Importports um und teilen sich eine `StagingArea`, damit Prüfung, Hash und Abla
 - **Seiten und Vorschauen:** `loadPage` sortiert über `Album.sort` in einer nicht gespeicherten
   Arbeitskopie (Regel bleibt in der Domäne) und schneidet die Seite aus. `readPreview` liefert nur
   Vorschauen, die laut `album.json` zum angefragten Album gehören.
-- **Papierkorb:** `moveToTrash` und `movePhotoToTrash` melden bis zum nächsten Teil von #22
-  `StorageError`; die Anwendungsservices setzen den Zustand dann zurück, es wird nichts gelöscht.
+- **Papierkorb:** `moveToTrash` und `movePhotoToTrash` delegieren an `FileTrashStorage` (siehe unten).
+
+### Papierkorb und Wiederanlauf (ADR-003)
+`FileTrashStorage` setzt `TrashStorage` um und führt die Papierkorb-Verschiebungen für `FilePhotoStorage` aus.
+
+1. Alle Originale und Vorschauen nach `trash/<entryId>/files/` kopieren und byteweise mit dem Original
+   vergleichen. Vorher wird der freie Speicher geprüft.
+2. `manifest.json` atomar schreiben. Das ist der Commit; ab hier gilt die Verschiebung als erfolgreich.
+3. Erst danach die Originale entfernen. Scheitert das, liefert der Port `TrashResult(cleanupPending = true)`.
+
+Scheitert Schritt 1 oder 2, wird das Eintragsverzeichnis verworfen, alle Originale bleiben vorhanden
+und der Port meldet `StorageError`; die Anwendungsservices setzen dann den aktiven Zustand zurück.
+Ein Eintragsverzeichnis ohne Manifest übernimmt die Rolle des Journals aus ADR-003.
+
+`recover()` ist beim Start vor Freigabe der Oberfläche aufzurufen:
+
+| Zustand nach Absturz | Wiederanlauf |
+|---|---|
+| Eintrag ohne Manifest (vor Commit) | Verzeichnis verwerfen; Originale sind vollständig |
+| Album gelöscht gespeichert, aber kein Album-Eintrag | Verschiebung in den Papierkorb fortsetzen |
+| Eintrag mit Manifest, Originale noch vorhanden | Originale entfernen, sofern kein aktives Album sie referenziert |
+
+`copyForRestore` kopiert die Dateien geprüft zurück; der Eintrag bleibt erhalten, bis der Aufrufer
+nach dem Speichern der aktiven Metadaten `purge` aufruft. `purge` entfernt den Eintrag endgültig.
+Dateien, die ein aktives Album referenziert, werden nie gelöscht. Die Aufbewahrungsdauer
+(30 Tage, GR-07) wird beim Erzeugen übergeben und als `expiresAt` gespeichert.
+
+**Bekannte Grenze:** `removePhoto` speichert das Album vor dem Papierkorb-Commit. Bei einem Absturz
+genau dazwischen bleibt die Originaldatei erhalten, das Foto erscheint aber weder im Album noch im
+Papierkorb. Es geht keine Datei verloren; eine Wiederherstellung über die Oberfläche ist dann nicht möglich.
