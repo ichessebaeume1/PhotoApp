@@ -148,6 +148,31 @@ Dieses Protokoll hält fest, wie KI bei der Projektarbeit eingesetzt wurde und w
   - Gemeinsame Hilfen (`DataFiles`, `JsonSupport`) als eigener, verhaltensneutraler Refactoring-Commit.
 - **Überprüfung und Reviewstand** `mvnw clean verify` lokal grün (84 Tests). Teamreview ausstehend.
 
+## Issue #22 – Überarbeitung nach Review (PR #27)
+
+- **Aufgabe/Ziel** Die fünf Review-Kommentare zu PR #27 beheben: endgültiges Löschen eines Albums,
+  Absturz beim Entfernen eines Fotos, fehlende Kopien beim Zurückkopieren, Lesefehler und
+  beschädigte SVGs.
+- **Werkzeug und Modell** Claude Code (Claude Opus 5.5) in VS Code.
+- **Ergebnis und betroffene Dateien** `FileTrashStorage`, `PhotoRemovalJournal` (neu),
+  `FileAlbumRepository`, `FileImageFactsInspector`, `FilePhotoStorage`; Port
+  `PhotoStorage.recordPhotoRemoval` und `PhotoApplicationService.removePhoto`; Tests in
+  `FileTrashStorageTest`, `FileAlbumRepositoryTest`, `ImportSnapshotTest`,
+  `PhotoImportAcceptanceTest`, `PhotoApplicationServiceTest`; ARCHITECTURE.md, ADR-003,
+  SCHNITTSTELLEN.md, CHANGELOG.
+- **Übernommene oder verworfene Vorschläge mit Begründung**
+  - Alle fünf Kommentare wurden am Code nachvollzogen und übernommen, jeweils als eigener
+    `fix`-Commit mit Test, der mit dem alten Code fehlschlägt.
+  - Journal je Foto als eigene Datei außerhalb von `trash/`, damit der Wiederanlauf es nicht als
+    unvollständigen Eintrag verwirft. Verworfen: das Album erst nach dem Papierkorb-Commit zu
+    speichern, weil ADR-003 „zuerst Status speichern“ festlegt.
+  - SVG-Prüfung mit dem SAX-Parser des JDK statt einer SVG-Bibliothek: keine neue Abhängigkeit,
+    streamend auch bei 50 MB, externe Entitäten und DTDs abgeschaltet.
+  - Lesefehler-Tests simulieren „vorhanden, aber nicht lesbar“ mit einer Datei an Stelle eines
+    Verzeichnisses bzw. einem Verzeichnis an Stelle einer Datei, weil Dateirechte unter Windows anders
+    funktionieren als unter Linux und macOS.
+- **Überprüfung und Reviewstand** `mvnw clean verify` lokal grün (97 Tests). Erneutes Review ausstehend.
+
 ## Vorlage für künftige Einträge
 
 - **Issue oder PR** …

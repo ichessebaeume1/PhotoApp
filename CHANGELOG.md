@@ -18,6 +18,12 @@
 - Unit-Tests für Anwendungsservices mit In-Memory-Repository und Foto-Storage-Stubs ergänzt.
 - Java-Verträge für Domäne, Anwendungsfälle und Outbound-Ports samt fachlichen Fehlertypen bereitgestellt. (#20)
 
+### Fixed
+- Review zu PR #27: Ein endgültig gelöschtes Album kehrt nach einem Neustart nicht mehr in den
+  Papierkorb zurück. Das Entfernen eines Fotos wird vor dem Speichern journalisiert, damit ein
+  Absturz kein Foto verliert. Das Zurückkopieren bricht bei fehlender Kopie ab, nicht lesbare
+  Daten werden als Fehler statt als „leer“ gemeldet, und SVGs müssen wohlgeformtes XML sein. (#22)
+
 ### Changed
 - `PhotoStorage.movePhotoToTrash` erhält das entfernte Foto statt nur der ID, damit der Papierkorb es wiederherstellen kann. (#22)
 - ADR-002: Originale und Vorschauen liegen unter `data/photos/` und `data/previews/` statt im Albumverzeichnis. (#22)
