@@ -311,7 +311,7 @@ public final class FileTrashStorage implements TrashStorage {
     private int discardIncompleteEntries() {
         int discarded = 0;
         for (Path entry : entryDirectories()) {
-            if (!Files.isRegularFile(entry.resolve(MANIFEST))) {
+            if (Files.notExists(entry.resolve(MANIFEST))) {
                 DataFiles.deleteRecursively(entry);
                 discarded++;
             }
@@ -323,7 +323,7 @@ public final class FileTrashStorage implements TrashStorage {
         List<TrashManifest> manifests = new ArrayList<>();
         for (Path entry : entryDirectories()) {
             Path manifestFile = entry.resolve(MANIFEST);
-            if (Files.isRegularFile(manifestFile)) {
+            if (!Files.notExists(manifestFile)) {
                 manifests.add(readManifestFile(manifestFile));
             }
         }
@@ -331,7 +331,7 @@ public final class FileTrashStorage implements TrashStorage {
     }
 
     private List<Path> entryDirectories() {
-        if (!Files.isDirectory(trashDirectory)) {
+        if (Files.notExists(trashDirectory)) {
             return List.of();
         }
         List<Path> entries = new ArrayList<>();
@@ -348,7 +348,7 @@ public final class FileTrashStorage implements TrashStorage {
     private TrashManifest readManifest(UUID entryId) {
         Objects.requireNonNull(entryId, "Papierkorbeintrag fehlt");
         Path manifestFile = trashDirectory.resolve(entryId.toString()).resolve(MANIFEST);
-        if (!Files.isRegularFile(manifestFile)) {
+        if (Files.notExists(manifestFile)) {
             throw new PhotoNotFound("Der Papierkorbeintrag wurde nicht gefunden.");
         }
         return readManifestFile(manifestFile);

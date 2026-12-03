@@ -147,6 +147,30 @@ class FileAlbumRepositoryTest {
         assertEquals(List.of(album.id()), repository.findAll().stream().map(AlbumSummary::id).toList());
     }
 
+    /** Review #27: Ein vorhandener, aber nicht lesbarer Albumordner ist kein erster Start. */
+    @Test
+    void albumsPathThatCannotBeListedIsReportedInsteadOfLookingEmpty() throws IOException {
+        Files.createDirectories(dataDirectory);
+        Files.writeString(dataDirectory.resolve("albums"), "kein Verzeichnis");
+        FileAlbumRepository repository = new FileAlbumRepository(dataDirectory);
+
+        PersistenceError error = assertThrows(PersistenceError.class, repository::findAll);
+
+        assertEquals("Die Alben konnten nicht gelesen werden.", error.getMessage());
+    }
+
+    /** Review #27: Eine vorhandene, aber nicht lesbare album.json wird gemeldet, nicht ausgeblendet. */
+    @Test
+    void albumFileThatCannotBeReadIsReportedInsteadOfNotFound() throws IOException {
+        UUID albumId = UUID.randomUUID();
+        Files.createDirectories(albumFile(albumId));
+        FileAlbumRepository repository = new FileAlbumRepository(dataDirectory);
+
+        assertThrows(PersistenceError.class, repository::findAll);
+        assertThrows(PersistenceError.class, () -> repository.findById(albumId));
+        assertThrows(AlbumNotFound.class, () -> repository.findById(UUID.randomUUID()));
+    }
+
     @Test
     void corruptAlbumFileIsReportedAndLeftUntouched() throws IOException {
         FileAlbumRepository repository = new FileAlbumRepository(dataDirectory);

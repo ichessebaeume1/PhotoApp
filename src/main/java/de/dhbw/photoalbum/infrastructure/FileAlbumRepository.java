@@ -59,11 +59,7 @@ public final class FileAlbumRepository implements AlbumRepository {
     @Override
     public Album findById(UUID albumId) {
         Objects.requireNonNull(albumId, "Album-ID fehlt");
-        Path file = albumFile(albumId);
-        if (!Files.isRegularFile(file)) {
-            throw new AlbumNotFound("Das Album wurde nicht gefunden.");
-        }
-        return read(file, albumId);
+        return read(albumFile(albumId), albumId);
     }
 
     /** Liefert aktive Alben in stabiler, technischer Reihenfolge (nach ID); keine fachliche Sortierung. */
@@ -79,16 +75,20 @@ public final class FileAlbumRepository implements AlbumRepository {
         return List.copyOf(result);
     }
 
-    /** Alle gespeicherten Album-IDs einschließlich gelöschter Alben, sortiert; für den Wiederanlauf. */
+    /**
+     * Alle gespeicherten Album-IDs einschließlich gelöschter Alben, sortiert; für den Wiederanlauf.
+     * Nur nachweislich fehlende Daten gelten als „kein Album“. Ein vorhandener, aber nicht lesbarer
+     * Pfad wird als {@link PersistenceError} gemeldet und nicht wie ein erster Start behandelt.
+     */
     List<UUID> allAlbumIds() {
-        if (!Files.isDirectory(albumsDirectory)) {
+        if (Files.notExists(albumsDirectory)) {
             return List.of();
         }
         List<UUID> ids = new ArrayList<>();
-        try (DirectoryStream<Path> entries = Files.newDirectoryStream(albumsDirectory, Files::isDirectory)) {
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(albumsDirectory)) {
             for (Path entry : entries) {
                 UUID albumId = parseAlbumId(entry.getFileName().toString());
-                if (albumId != null && Files.isRegularFile(entry.resolve(ALBUM_FILE))) {
+                if (albumId != null && !Files.isRegularFile(entry) && !Files.notExists(entry.resolve(ALBUM_FILE))) {
                     ids.add(albumId);
                 }
             }

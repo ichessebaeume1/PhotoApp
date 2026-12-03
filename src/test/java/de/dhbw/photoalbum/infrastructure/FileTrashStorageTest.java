@@ -244,6 +244,22 @@ class FileTrashStorageTest {
         assertThrows(PersistenceError.class, app.trash::findAll);
     }
 
+    /** Review #27: Ein nicht lesbares Manifest wird gemeldet; der Wiederanlauf löscht den Eintrag nicht. */
+    @Test
+    void unreadableManifestIsReportedAndTheEntryIsKept() throws IOException {
+        AppFixture app = new AppFixture(dataDirectory, sourceDirectory);
+        UUID albumId = app.createAlbum("Album");
+        UUID photoId = app.importPhoto(albumId, "Foto").id();
+        app.photoService.removePhoto(albumId, photoId, app.version(albumId));
+        Path entry = dataDirectory.resolve("trash").resolve(app.trash.findAll().get(0).id().toString());
+        Files.delete(entry.resolve("manifest.json"));
+        Files.createDirectory(entry.resolve("manifest.json"));
+
+        assertThrows(PersistenceError.class, app.trash::findAll);
+        assertThrows(PersistenceError.class, app.trash::recover);
+        assertTrue(Files.isDirectory(entry.resolve("files")), "Eintrag bleibt erhalten");
+    }
+
     @Test
     void emptyTrashOnFirstStart() {
         AppFixture app = new AppFixture(dataDirectory, sourceDirectory);
