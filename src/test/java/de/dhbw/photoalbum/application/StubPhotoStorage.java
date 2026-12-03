@@ -2,6 +2,7 @@ package de.dhbw.photoalbum.application;
 
 import de.dhbw.photoalbum.application.error.StorageError;
 import de.dhbw.photoalbum.application.port.PhotoStorage;
+import de.dhbw.photoalbum.domain.Photo;
 import de.dhbw.photoalbum.domain.SortOrder;
 import java.time.Instant;
 import java.util.List;
@@ -13,6 +14,7 @@ final class StubPhotoStorage implements PhotoStorage {
     int storeCount;
     int removeStoredCount;
     int movePhotoCount;
+    Photo lastTrashedPhoto;
     boolean failMoveToTrash;
     boolean failMovePhotoToTrash;
     String hash = "a".repeat(64);
@@ -50,8 +52,9 @@ final class StubPhotoStorage implements PhotoStorage {
     }
 
     @Override
-    public TrashResult movePhotoToTrash(UUID albumId, UUID photoId) {
+    public TrashResult movePhotoToTrash(UUID albumId, Photo photo) {
         movePhotoCount++;
+        lastTrashedPhoto = photo;
         if (failMovePhotoToTrash) {
             throw new StorageError("Papierkorb fehlgeschlagen.");
         }

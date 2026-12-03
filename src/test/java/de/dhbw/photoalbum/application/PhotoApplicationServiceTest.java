@@ -66,6 +66,18 @@ class PhotoApplicationServiceTest {
     }
 
     @Test
+    void removedPhotoIsHandedToTheTrashWithItsMetadata() {
+        PhotoView added = service.addPhoto(command("Für den Papierkorb"));
+        long version = albums.findById(albumId).version();
+
+        service.removePhoto(albumId, added.id(), version);
+
+        assertEquals(added.id(), photos.lastTrashedPhoto.id());
+        assertEquals("Für den Papierkorb", photos.lastTrashedPhoto.title());
+        assertEquals(0, albums.findById(albumId).photoCount());
+    }
+
+    @Test
     void failedMetadataCommitCleansUpStoredFileAndDoesNotPersistPhoto() {
         albums.failNextSave = true;
 

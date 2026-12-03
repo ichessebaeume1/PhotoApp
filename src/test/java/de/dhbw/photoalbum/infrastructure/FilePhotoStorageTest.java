@@ -173,7 +173,7 @@ class FilePhotoStorageTest {
         StoredPhoto stored = storage.store(stage(TestImages.png(sourceDirectory, "bleibt.png", 10, 10, Color.GRAY)));
 
         assertThrows(StorageError.class, () -> storage.moveToTrash(UUID.randomUUID()));
-        assertThrows(StorageError.class, () -> storage.movePhotoToTrash(UUID.randomUUID(), stored.id()));
+        assertThrows(StorageError.class, () -> storage.movePhotoToTrash(UUID.randomUUID(), stored.toPhoto("a".repeat(64), "Foto")));
 
         assertTrue(Files.exists(dataDirectory.resolve(stored.storageRef())));
     }

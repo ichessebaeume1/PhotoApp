@@ -117,7 +117,7 @@ public final class FilePhotoStorage implements PhotoStorage {
     }
 
     @Override
-    public TrashResult movePhotoToTrash(UUID albumId, UUID photoId) {
+    public TrashResult movePhotoToTrash(UUID albumId, Photo photo) {
         throw trashNotAvailable();
     }
 

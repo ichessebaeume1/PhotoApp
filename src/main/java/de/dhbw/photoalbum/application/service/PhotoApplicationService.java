@@ -143,7 +143,7 @@ public final class PhotoApplicationService implements AddPhotoUseCase, ManagePho
             Photo removed = album.removePhoto(photoId);
             albums.save(album);
             try {
-                photos.movePhotoToTrash(albumId, photoId);
+                photos.movePhotoToTrash(albumId, removed);
             } catch (StorageError storageError) {
                 album.restorePhoto(removed, originalIndex);
                 try {
