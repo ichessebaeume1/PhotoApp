@@ -1,9 +1,5 @@
 package de.dhbw.photoalbum.infrastructure;
 
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.json.JsonMapper;
 import de.dhbw.photoalbum.application.AlbumSummary;
 import de.dhbw.photoalbum.application.error.AlbumNotFound;
 import de.dhbw.photoalbum.application.error.PersistenceError;
@@ -46,11 +42,6 @@ public final class FileAlbumRepository implements AlbumRepository {
     private final Path albumsDirectory;
     private final FileLocks locks;
     private final FileMover mover;
-    private final ObjectMapper mapper = JsonMapper.builder()
-            .enable(SerializationFeature.INDENT_OUTPUT)
-            .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
-            .enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES)
-            .build();
 
     /** @param dataDirectory Wurzel der App-Daten; wird bei Bedarf angelegt */
     public FileAlbumRepository(Path dataDirectory) {
@@ -120,7 +111,7 @@ public final class FileAlbumRepository implements AlbumRepository {
         Path target = directory.resolve(ALBUM_FILE);
         Path temporary = null;
         try {
-            byte[] json = mapper.writeValueAsBytes(AlbumDocument.from(album));
+            byte[] json = JsonSupport.MAPPER.writeValueAsBytes(AlbumDocument.from(album));
             Files.createDirectories(directory);
             temporary = Files.createTempFile(directory, "album-", ".json.tmp");
             writeAndFlush(temporary, json);
@@ -149,7 +140,7 @@ public final class FileAlbumRepository implements AlbumRepository {
         }
         AlbumDocument document;
         try {
-            document = mapper.readValue(content, AlbumDocument.class);
+            document = JsonSupport.MAPPER.readValue(content, AlbumDocument.class);
         } catch (IOException e) {
             throw corrupted(file, e);
         }

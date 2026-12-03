@@ -18,11 +18,9 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.util.Iterator;
 import java.util.List;
@@ -71,11 +69,11 @@ public final class FilePhotoStorage implements PhotoStorage {
         String previewRef = null;
         boolean complete = false;
         try {
-            writeAtomically(original, target -> Files.copy(snapshot, target, StandardCopyOption.REPLACE_EXISTING));
+            DataFiles.writeAtomically(original, target -> Files.copy(snapshot, target, StandardCopyOption.REPLACE_EXISTING));
             String format = FileImageFactsInspector.detectFormat(original);
             if (FileImageFactsInspector.JPEG.equals(format) || FileImageFactsInspector.PNG.equals(format)) {
                 previewRef = "previews/" + photoId + ".png";
-                writeAtomically(dataDirectory.resolve(previewRef), target -> writePreview(original, target));
+                DataFiles.writeAtomically(dataDirectory.resolve(previewRef), target -> writePreview(original, target));
             }
             complete = true;
             return new StoredPhoto(photoId, storageRef, previewRef, clock.instant());
@@ -84,9 +82,9 @@ public final class FilePhotoStorage implements PhotoStorage {
             throw new StorageError("Das Foto konnte nicht gespeichert werden.", e);
         } finally {
             if (!complete) {
-                deleteQuietly(original);
+                DataFiles.deleteQuietly(original);
                 if (previewRef != null) {
-                    deleteQuietly(dataDirectory.resolve(previewRef));
+                    DataFiles.deleteQuietly(dataDirectory.resolve(previewRef));
                 }
             }
         }
@@ -104,9 +102,9 @@ public final class FilePhotoStorage implements PhotoStorage {
             return;
         }
         try {
-            deleteQuietly(resolveReference(stored.storageRef()));
+            DataFiles.deleteQuietly(DataFiles.resolveReference(dataDirectory, stored.storageRef()));
             if (stored.previewRef() != null) {
-                deleteQuietly(resolveReference(stored.previewRef()));
+                DataFiles.deleteQuietly(DataFiles.resolveReference(dataDirectory, stored.previewRef()));
             }
         } catch (StorageError e) {
             LOG.log(System.Logger.Level.WARNING, "Ablage nicht bereinigt: " + stored, e);
@@ -146,44 +144,15 @@ public final class FilePhotoStorage implements PhotoStorage {
             throw new PhotoNotFound("Die Vorschau wurde in diesem Album nicht gefunden.");
         }
         try {
-            return Files.readAllBytes(resolveReference(previewRef));
+            return Files.readAllBytes(DataFiles.resolveReference(dataDirectory, previewRef));
         } catch (IOException e) {
             LOG.log(System.Logger.Level.ERROR, "Vorschau nicht lesbar: " + previewRef, e);
             throw new StorageError("Die Vorschau konnte nicht geladen werden.", e);
         }
     }
 
-    /** Löst eine gespeicherte Referenz auf und verhindert Pfade außerhalb des Datenverzeichnisses. */
-    private Path resolveReference(String reference) {
-        Path resolved = dataDirectory.resolve(reference).normalize();
-        if (!resolved.startsWith(dataDirectory) || resolved.equals(dataDirectory)) {
-            throw new StorageError("Ungültige Dateireferenz.");
-        }
-        return resolved;
-    }
-
     private static StorageError trashNotAvailable() {
         return new StorageError("Der Papierkorb ist noch nicht verfügbar. Es wurde nichts gelöscht.");
-    }
-
-    @FunctionalInterface
-    private interface ContentWriter {
-        void writeTo(Path target) throws IOException;
-    }
-
-    /** Schreibt in eine temporäre Datei, flusht und benennt atomar um: nie eine halbe Datei am Ziel. */
-    private static void writeAtomically(Path target, ContentWriter writer) throws IOException {
-        Files.createDirectories(target.getParent());
-        Path temporary = Files.createTempFile(target.getParent(), target.getFileName() + "-", ".tmp");
-        try {
-            writer.writeTo(temporary);
-            try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
-                channel.force(true);
-            }
-            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
     }
 
     /** Liest das Bild verkleinert (Subsampling), damit große Fotos nicht vollständig in den Speicher müssen. */
@@ -222,14 +191,6 @@ public final class FilePhotoStorage implements PhotoStorage {
             } finally {
                 reader.dispose();
             }
-        }
-    }
-
-    private static void deleteQuietly(Path file) {
-        try {
-            Files.deleteIfExists(file);
-        } catch (IOException e) {
-            LOG.log(System.Logger.Level.WARNING, "Datei bleibt verwaist zurück: " + file, e);
         }
     }
 }

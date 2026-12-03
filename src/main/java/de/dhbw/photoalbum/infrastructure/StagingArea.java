@@ -12,10 +12,8 @@ import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.util.Comparator;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.Stream;
 
 /**
  * Import-Snapshots unter {@code <datenverzeichnis>/staging/<token>/original}.
@@ -54,7 +52,7 @@ public final class StagingArea {
             throw new StorageError("Die Datei konnte nicht für den Import gelesen werden.", e);
         } finally {
             if (!complete) {
-                deleteRecursively(directory);
+                DataFiles.deleteRecursively(directory);
             }
         }
     }
@@ -72,7 +70,7 @@ public final class StagingArea {
     /** Idempotent; Fehler werden nur protokolliert und beim nächsten Start erneut bereinigt. */
     void discard(StagedImage staged) {
         if (staged != null) {
-            deleteRecursively(stagingDirectory.resolve(staged.token().toString()));
+            DataFiles.deleteRecursively(stagingDirectory.resolve(staged.token().toString()));
         }
     }
 
@@ -83,7 +81,7 @@ public final class StagingArea {
         }
         try (DirectoryStream<Path> entries = Files.newDirectoryStream(stagingDirectory)) {
             for (Path entry : entries) {
-                deleteRecursively(entry);
+                DataFiles.deleteRecursively(entry);
             }
         } catch (IOException e) {
             LOG.log(System.Logger.Level.WARNING, "Staging-Verzeichnis nicht lesbar: " + stagingDirectory, e);
@@ -115,19 +113,6 @@ public final class StagingArea {
                 }
                 out.write(buffer, 0, read);
             }
-        }
-    }
-
-    static void deleteRecursively(Path path) {
-        if (!Files.exists(path)) {
-            return;
-        }
-        try (Stream<Path> entries = Files.walk(path)) {
-            for (Path entry : entries.sorted(Comparator.reverseOrder()).toList()) {
-                Files.deleteIfExists(entry);
-            }
-        } catch (IOException e) {
-            LOG.log(System.Logger.Level.WARNING, "Konnte nicht bereinigt werden: " + path, e);
         }
     }
 }
