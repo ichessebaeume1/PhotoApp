@@ -11,6 +11,7 @@ Name und Fotoeinträgen. Originale unter `data/albums/<albumId>/photos/<photoId>
 Dateinamen sind intern erzeugte IDs. JSON wird vom FileAlbumRepository umgesetzt.
 Papierkorb unter `data/trash/<operationId>/`, Staging unter `data/staging/<operationId>/`.
 JSON-Bibliothek wird erst in Block 4 ausgewählt; Block 3 braucht keine neue Laufzeitabhängigkeit.
+Block 4 (#22): Jackson, siehe [ADR-005](ADR-005-jackson.md). Sperrdateien liegen unter `data/locks/`.
 Temporäre JSON-Datei im gleichen Verzeichnis schreiben, flushen und atomar ersetzen.
 Wenn atomarer Austausch nicht unterstützt wird: Operation ablehnen, nicht unsicher überschreiben.
 
