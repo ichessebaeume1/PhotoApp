@@ -7,6 +7,7 @@ import de.dhbw.photoalbum.application.StagedImage;
 import de.dhbw.photoalbum.application.StoredPhoto;
 import de.dhbw.photoalbum.application.TrashResult;
 import de.dhbw.photoalbum.application.error.StorageError;
+import de.dhbw.photoalbum.domain.Album;
 import de.dhbw.photoalbum.domain.ImportPolicy;
 import de.dhbw.photoalbum.domain.Photo;
 import de.dhbw.photoalbum.domain.SortOrder;
@@ -72,4 +73,8 @@ public interface PhotoStorage {
 
     /** Liest die appverwaltete Vorschau, die zu diesem Album gehört. */
     byte[] readPreview(UUID albumId, String previewRef);
+
+    default byte[] readPreview(Album album, String previewRef) {
+        return readPreview(album.id(), previewRef);
+    }
 }

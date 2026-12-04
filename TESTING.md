@@ -37,9 +37,9 @@ und kombinierenden Zeichen getestet.
 | Fototitel 1–100 (AK-01.14, AK-08.3/08.5/08.6) | 1, 100 | 0, 101 | `AlbumTest.photoTextBoundariesUseNormalizedUnicodeCodePoints`, `PhotoApplicationServiceTest.photoTitleBoundariesWhenEditingMetadata`, `validatesTitleBeforeStagingAndPreservesAlbumState` |
 | Fotobeschreibung 0–500 (AK-08.7/08.8) | 500 | 501 | `AlbumTest.photoTextBoundariesUseNormalizedUnicodeCodePoints`, `invalidPhotoDescriptionPreservesBothMetadataFields` |
 | Dateigröße 1 B – 50.000.000 B (A-01, AK-01.7/01.8) | 1, 50.000.000 | 0, 50.000.001 | `ImportBoundaryTest.photoOfExactlyFiftyMegabytesIsImported`, `photoOneByteAboveTheLimitIsRejected`, `ImportPolicyTest.*`, `ImportSnapshotTest.fileExactlyAtTheLimitIsAccepted`, `fileAboveTheLimitIsRejectedWithoutLeavingAPartialCopy` |
-| 10.000 aktive Fotos (AK-01.5/01.6) | 10.000 | 10.001 | `AlbumTest.acceptsTenThousandAndRejectsNextWithoutChangingState` |
+| 100 aktive Fotos (AK-01.5/01.6) | 100 | 101 | `AlbumTest.acceptsOneHundredAndRejectsNextWithoutChangingState` |
 | Seitengröße 0–100, Offset ≥ 0 (A-05) | 0, 100 | −1, 101 | `PhotoPageRequestTest.acceptsEmptyAndMaximumPages`, `rejectsNegativeOffsetsAndLimitsOutsideTheRange` |
-| 150 Fotos: Seite 100 + 50 (AK-05.3/05.4) | Offset 0, 100 | Offset hinter dem Ende | `FilePhotoStorageTest.pagesFollowTheNewestFirstOrderAndReportFurtherPhotos`, `emptyAndOutOfRangePagesHaveNoPreviews` |
+| 150 Fotos im Bestand: Seite 100 + 50 (AK-05.3/05.4) | Offset 0, 100 | Offset hinter dem Ende | `FilePhotoStorageTest.pagesFollowTheNewestFirstOrderAndReportFurtherPhotos`, `emptyAndOutOfRangePagesHaveNoPreviews` |
 | Leeres Album (AK-05.2) | 0 Fotos | – | `FilePhotoStorageTest.emptyAlbumOpensWithAnEmptyFirstPage` |
 | Vorschau längste Seite ≤ 320 px | kleiner als 320 bleibt, größer wird verkleinert | – | `FilePhotoStorageTest.storedOriginalIsByteIdenticalAndGetsASmallPreview`, `smallJpegKeepsItsSizeInThePreview` |
 
@@ -306,3 +306,10 @@ automatische Bereinigung beim Anwendungsstart beziehungsweise im täglichen Lauf
 appverwaltete Daten dürfen höchstens 24 Stunden nach Fristablauf verbleiben. Die Ablaufzeit wird
 bereits gespeichert (`FileTrashStorageTest.deletedAlbumIsCopiedVerifiedAndItsOriginalsRemoved`);
 die Bereinigung selbst gehört zu UC-08.
+
+## Regressionen für CR-1
+
+`SharedPhotoIntegrationTest` prüft Wiederverwendung des Originals, Duplikatablehnung, gemeinsame
+Metadaten nach Neustart, Wiederherstellung, endgültige Löschung, Tag-Grenzen und Trefferzahlen
+vor der Seiteneinteilung. Der Kapazitätstest prüft 100/101; der bestehende Paginationstest
+verwendet ein lesbares Bestandsalbum oberhalb des Limits.

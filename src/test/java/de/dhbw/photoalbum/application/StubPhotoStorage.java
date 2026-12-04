@@ -73,7 +73,7 @@ final class StubPhotoStorage implements PhotoStorage {
 
     @Override
     public PhotoPage loadPage(UUID albumId, PhotoPageRequest request, SortOrder order) {
-        return new PhotoPage(List.of(), request.offset(), false);
+        return new PhotoPage(List.of(), request.offset(), false, 0);
     }
 
     @Override

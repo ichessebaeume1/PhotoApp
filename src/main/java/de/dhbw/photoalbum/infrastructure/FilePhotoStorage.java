@@ -150,19 +150,27 @@ public final class FilePhotoStorage implements PhotoStorage {
         Album workingCopy = albums.findById(albumId);
         workingCopy.sort(order);
         List<Photo> sorted = workingCopy.photos();
+        if (request.tag() != null) {
+            sorted = sorted.stream().filter(photo -> photo.hasTag(request.tag())).toList();
+        }
         int from = Math.min(request.offset(), sorted.size());
         int to = Math.min(from + request.limit(), sorted.size());
         List<PhotoView> views = sorted.subList(from, to).stream()
                 .map(photo -> new PhotoView(
-                    photo.id(), photo.title(), photo.description(), photo.previewRef()
+                    photo.id(), photo.title(), photo.description(), photo.previewRef(), photo.tags()
                 ))
                 .toList();
-        return new PhotoPage(views, request.offset(), to < sorted.size());
+        return new PhotoPage(views, request.offset(), to < sorted.size(), sorted.size());
     }
 
     @Override
     public byte[] readPreview(UUID albumId, String previewRef) {
-        boolean belongsToAlbum = albums.findById(albumId).photos().stream()
+        return readPreview(albums.findById(albumId), previewRef);
+    }
+
+    @Override
+    public byte[] readPreview(Album album, String previewRef) {
+        boolean belongsToAlbum = album.photos().stream()
                 .anyMatch(photo -> Objects.equals(previewRef, photo.previewRef()));
         if (!belongsToAlbum) {
             throw new PhotoNotFound("Die Vorschau wurde in diesem Album nicht gefunden.");

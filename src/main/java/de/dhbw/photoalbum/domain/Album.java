@@ -12,7 +12,7 @@ import java.util.UUID;
 
 /** Albumzustand und fachliche Invarianten für seine aktiven Fotos. */
 public final class Album {
-    public static final int MAX_PHOTOS = 10_000;
+    public static final int MAX_PHOTOS = 100;
     private final UUID id;
     private String name;
     private String description;
@@ -68,7 +68,7 @@ public final class Album {
             throw new DuplicatePhoto("Dieses Foto ist bereits im Album.");
         }
         if (photosByHash.size() >= MAX_PHOTOS) {
-            throw new AlbumFull("Ein Album darf höchstens 10.000 Fotos enthalten.");
+            throw new AlbumFull("Ein Album darf höchstens 100 Fotos enthalten.");
         }
     }
 
@@ -95,9 +95,6 @@ public final class Album {
         Photo.validateAndNormalizeHash(photo.hash());
         if (photosByHash.containsKey(photo.hash())) {
             throw new DuplicatePhoto("Dieses Foto ist bereits im Album.");
-        }
-        if (photosByHash.size() >= MAX_PHOTOS) {
-            throw new AlbumFull("Ein Album darf höchstens 10.000 Fotos enthalten.");
         }
         if (photoIds.contains(photo.id())) {
             throw new ValidationError("Foto-ID bereits im Album.");
@@ -156,7 +153,7 @@ public final class Album {
         if (photo == null || index < 0 || index > photosByHash.size()) {
             throw new ValidationError("Das Foto kann nicht an seiner ursprünglichen Position wiederhergestellt werden.");
         }
-        validateNewPhoto(photo);
+        validatePersistedPhoto(photo);
         List<Photo> restored = new java.util.ArrayList<>(photos());
         restored.add(index, photo);
         advanceVersion();
@@ -188,6 +185,19 @@ public final class Album {
         return photosByHash.values().stream()
                 .filter(candidate -> candidate.id().equals(photoId))
                 .findFirst();
+    }
+
+    public Photo editPhotoTags(UUID photoId, List<String> tags) {
+        ensureActive();
+        Photo current = findPhotoById(photoId)
+                .orElseThrow(() -> new ValidationError("Das Foto ist nicht im Album."));
+        Photo updated = current.editTags(tags);
+        if (current.tags().equals(updated.tags())) {
+            return current;
+        }
+        advanceVersion();
+        photosByHash.put(updated.hash(), updated);
+        return updated;
     }
 
     public void sort(SortOrder order) {

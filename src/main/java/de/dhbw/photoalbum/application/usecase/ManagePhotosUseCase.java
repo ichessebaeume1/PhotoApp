@@ -5,6 +5,7 @@ import de.dhbw.photoalbum.application.PhotoPageRequest;
 import de.dhbw.photoalbum.application.PhotoView;
 import de.dhbw.photoalbum.application.error.PhotoNotFound;
 import de.dhbw.photoalbum.domain.SortOrder;
+import java.util.List;
 import java.util.UUID;
 
 public interface ManagePhotosUseCase {
@@ -21,6 +22,10 @@ public interface ManagePhotosUseCase {
     /** @throws PhotoNotFound wenn das Foto im aktiven Album fehlt */
     PhotoView editPhotoMetadata(UUID albumId, UUID photoId, String title, String description,
                                 long expectedVersion);
+
+    PhotoView editPhotoTags(UUID albumId, UUID photoId, List<String> tags, long expectedVersion);
+
+    PhotoView addExistingPhoto(UUID sourceAlbumId, UUID photoId, UUID targetAlbumId);
 
     /** Verschiebt das Foto gemäß ADR-003 in den Papierkorb. */
     void removePhoto(UUID albumId, UUID photoId, long expectedVersion);
