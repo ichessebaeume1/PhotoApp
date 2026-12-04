@@ -391,6 +391,18 @@ public final class FileTrashStorage implements TrashStorage {
         }
     }
 
+    private List<String> privateReferences(TrashManifest manifest) {
+        return manifest.photos().stream().map(PhotoDocument::toPhoto)
+                .filter(photo -> !albums.isSharedPhoto(photo.id()))
+                .flatMap(photo -> references(photo).stream()).toList();
+    }
+
+    private static List<String> references(Photo photo) {
+        List<String> references = new ArrayList<>();
+        addPhotoReferences(references, photo.storageRef(), photo.previewRef());
+        return references;
+    }
+
     private static String fileName(String reference) {
         return Path.of(reference).getFileName().toString();
     }
