@@ -20,6 +20,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -368,10 +369,7 @@ public final class FileTrashStorage implements TrashStorage {
             Album album = albums.findById(albumId);
             if (album.deletedAt() == null) {
                 for (Photo photo : album.photos()) {
-                    references.add(photo.storageRef());
-                    if (photo.previewRef() != null) {
-                        references.add(photo.previewRef());
-                    }
+                    addPhotoReferences(references, photo.storageRef(), photo.previewRef());
                 }
             }
         }
@@ -381,12 +379,16 @@ public final class FileTrashStorage implements TrashStorage {
     private static List<String> references(TrashManifest manifest) {
         List<String> references = new ArrayList<>();
         for (PhotoDocument photo : manifest.photos()) {
-            references.add(photo.storageRef());
-            if (photo.previewRef() != null) {
-                references.add(photo.previewRef());
-            }
+            addPhotoReferences(references, photo.storageRef(), photo.previewRef());
         }
         return references;
+    }
+
+    private static void addPhotoReferences(Collection<String> references, String storageRef, String previewRef) {
+        references.add(storageRef);
+        if (previewRef != null) {
+            references.add(previewRef);
+        }
     }
 
     private List<String> privateReferences(TrashManifest manifest) {
@@ -396,8 +398,9 @@ public final class FileTrashStorage implements TrashStorage {
     }
 
     private static List<String> references(Photo photo) {
-        return photo.previewRef() == null ? List.of(photo.storageRef())
-                : List.of(photo.storageRef(), photo.previewRef());
+        List<String> references = new ArrayList<>();
+        addPhotoReferences(references, photo.storageRef(), photo.previewRef());
+        return references;
     }
 
     private static String fileName(String reference) {
