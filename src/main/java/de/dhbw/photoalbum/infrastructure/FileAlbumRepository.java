@@ -5,6 +5,7 @@ import de.dhbw.photoalbum.application.error.AlbumNotFound;
 import de.dhbw.photoalbum.application.error.PersistenceError;
 import de.dhbw.photoalbum.application.port.AlbumRepository;
 import de.dhbw.photoalbum.domain.Album;
+import de.dhbw.photoalbum.domain.Photo;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -19,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -40,6 +42,7 @@ public final class FileAlbumRepository implements AlbumRepository {
     }
 
     private final Path albumsDirectory;
+    private final Path sharedPhotosDirectory;
     private final FileLocks locks;
     private final FileMover mover;
 
@@ -52,6 +55,7 @@ public final class FileAlbumRepository implements AlbumRepository {
     FileAlbumRepository(Path dataDirectory, FileMover mover) {
         Objects.requireNonNull(dataDirectory, "Datenverzeichnis fehlt");
         this.albumsDirectory = dataDirectory.resolve("albums");
+        this.sharedPhotosDirectory = dataDirectory.resolve("shared-photos");
         this.locks = new FileLocks(dataDirectory.resolve("locks"));
         this.mover = Objects.requireNonNull(mover, "FileMover fehlt");
     }
@@ -133,7 +137,94 @@ public final class FileAlbumRepository implements AlbumRepository {
     @Override
     public <T> T withAlbumLock(UUID albumId, Supplier<T> operation) {
         Objects.requireNonNull(albumId, "Album-ID fehlt");
-        return locks.withLock("album-" + albumId, operation);
+        return withPhotoLock(operation);
+    }
+
+    public <T> T withPhotoLock(Supplier<T> operation) {
+        return locks.withLock("album-photos", operation);
+    }
+
+    @Override
+    public Optional<Photo> findReusablePhotoByHash(String hash) {
+        for (UUID id : allAlbumIds()) {
+            Album album = findById(id);
+            if (album.deletedAt() == null) {
+                Optional<Photo> found = album.photos().stream().filter(photo -> photo.hash().equals(hash)).findFirst();
+                if (found.isPresent()) {
+                    return found;
+                }
+            }
+        }
+        if (Files.notExists(sharedPhotosDirectory)) {
+            return Optional.empty();
+        }
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(sharedPhotosDirectory, "*.json")) {
+            for (Path file : entries) {
+                var document = JsonSupport.MAPPER.readValue(file.toFile(), AlbumDocument.PhotoDocument.class);
+                Photo shared = document.toPhoto();
+                if (shared.hash().equals(hash)) {
+                    return Optional.of(shared);
+                }
+            }
+        } catch (IOException e) {
+            throw corrupted(sharedPhotosDirectory, e);
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public void sharePhoto(Photo photo) {
+        if (!isSharedPhoto(photo.id())) {
+            writeSharedPhoto(photo);
+        }
+    }
+
+    @Override
+    public boolean updateSharedPhoto(Photo photo) {
+        if (!isSharedPhoto(photo.id())) {
+            return false;
+        }
+        writeSharedPhoto(photo);
+        return true;
+    }
+
+    boolean isSharedPhoto(UUID photoId) {
+        return !Files.notExists(sharedPhotoFile(photoId));
+    }
+
+    void removeSharedPhoto(UUID photoId) throws IOException {
+        Files.deleteIfExists(sharedPhotoFile(photoId));
+    }
+
+    Photo resolveSharedPhoto(Photo photo) {
+        Path file = sharedPhotoFile(photo.id());
+        try {
+            var document = JsonSupport.MAPPER.readValue(Files.readAllBytes(file), AlbumDocument.PhotoDocument.class);
+            Photo shared = document.toPhoto();
+            if (!shared.id().equals(photo.id()) || !shared.hash().equals(photo.hash())
+                    || !shared.storageRef().equals(photo.storageRef())
+                    || !Objects.equals(shared.previewRef(), photo.previewRef())) {
+                throw new IOException("Gemeinsames Foto passt nicht zur Albumzuordnung");
+            }
+            return shared;
+        } catch (NoSuchFileException e) {
+            return photo;
+        } catch (IOException | RuntimeException e) {
+            throw corrupted(file, e);
+        }
+    }
+
+    private void writeSharedPhoto(Photo photo) {
+        try {
+            DataFiles.writeAtomically(sharedPhotoFile(photo.id()), path ->
+                    JsonSupport.MAPPER.writeValue(path.toFile(), AlbumDocument.PhotoDocument.from(photo)));
+        } catch (IOException e) {
+            throw new PersistenceError("Die gemeinsamen Fotodaten konnten nicht gespeichert werden.", e);
+        }
+    }
+
+    private Path sharedPhotoFile(UUID photoId) {
+        return sharedPhotosDirectory.resolve(photoId + ".json");
     }
 
     @Override
@@ -184,7 +275,9 @@ public final class FileAlbumRepository implements AlbumRepository {
             throw corrupted(file, new IllegalStateException("Album-ID passt nicht zum Verzeichnis"));
         }
         try {
-            return document.toAlbum();
+            return Files.notExists(sharedPhotosDirectory)
+                    ? document.toAlbum(photo -> photo)
+                    : document.toAlbum(this::resolveSharedPhoto);
         } catch (RuntimeException e) {
             throw corrupted(file, e);
         }

@@ -22,6 +22,7 @@ import de.dhbw.photoalbum.domain.ImportPolicy;
 import de.dhbw.photoalbum.domain.Photo;
 import de.dhbw.photoalbum.domain.SortOrder;
 import de.dhbw.photoalbum.domain.ValidationError;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -66,8 +67,13 @@ public final class PhotoApplicationService implements AddPhotoUseCase, ManagePho
                 importPolicy.check(facts);
                 String hash = Photo.validateAndNormalizeHash(hasher.sha256(staged));
                 album.checkCanAdd(hash);
-                stored = photos.store(staged);
-                Photo photo = stored.toPhoto(hash, title, description);
+                Photo photo = albums.findReusablePhotoByHash(hash).orElse(null);
+                if (photo == null) {
+                    stored = photos.store(staged);
+                    photo = stored.toPhoto(hash, title, description);
+                } else {
+                    albums.sharePhoto(photo);
+                }
                 album.addPhoto(photo);
                 albums.save(album);
                 committed = true;
@@ -78,6 +84,21 @@ public final class PhotoApplicationService implements AddPhotoUseCase, ManagePho
                     photos.removeStored(stored);
                 }
             }
+        });
+    }
+
+    @Override
+    public PhotoView addExistingPhoto(UUID sourceAlbumId, UUID photoId, UUID targetAlbumId) {
+        requireActiveAlbumId(sourceAlbumId);
+        requireActiveAlbumId(targetAlbumId);
+        return albums.withAlbumLock(targetAlbumId, () -> {
+            Photo photo = findActiveAlbum(sourceAlbumId).findPhotoById(photoId)
+                    .orElseThrow(() -> new PhotoNotFound("Das Foto wurde im Album nicht gefunden."));
+            Album target = findActiveAlbum(targetAlbumId);
+            target.addPhoto(photo);
+            albums.sharePhoto(photo);
+            albums.save(target);
+            return view(photo);
         });
     }
 
@@ -99,10 +120,7 @@ public final class PhotoApplicationService implements AddPhotoUseCase, ManagePho
         if (previewRef == null || previewRef.isBlank()) {
             throw new ValidationError("Vorschaureferenz fehlt.");
         }
-        return albums.withAlbumLock(albumId, () -> {
-            findActiveAlbum(albumId);
-            return photos.readPreview(albumId, previewRef);
-        });
+        return albums.withAlbumLock(albumId, () -> photos.readPreview(findActiveAlbum(albumId), previewRef));
     }
 
     @Override
@@ -120,7 +138,23 @@ public final class PhotoApplicationService implements AddPhotoUseCase, ManagePho
             Photo current = album.findPhotoById(photoId)
                     .orElseThrow(() -> new PhotoNotFound("Das Foto wurde im Album nicht gefunden."));
             Photo updated = album.editPhotoMetadata(photoId, normalizedTitle, normalizedDescription);
-            if (updated != current) {
+            if (updated != current && !albums.updateSharedPhoto(updated)) {
+                albums.save(album);
+            }
+            return view(updated);
+        });
+    }
+
+    @Override
+    public PhotoView editPhotoTags(UUID albumId, UUID photoId, List<String> tags, long expectedVersion) {
+        requireActiveAlbumId(albumId);
+        return albums.withAlbumLock(albumId, () -> {
+            Album album = findActiveAlbum(albumId);
+            album.requireVersion(expectedVersion);
+            Photo current = album.findPhotoById(photoId)
+                    .orElseThrow(() -> new PhotoNotFound("Das Foto wurde im Album nicht gefunden."));
+            Photo updated = album.editPhotoTags(photoId, tags);
+            if (updated != current && !albums.updateSharedPhoto(updated)) {
                 albums.save(album);
             }
             return view(updated);
@@ -173,6 +207,6 @@ public final class PhotoApplicationService implements AddPhotoUseCase, ManagePho
     }
 
     private static PhotoView view(Photo photo) {
-        return new PhotoView(photo.id(), photo.title(), photo.description(), photo.previewRef());
+        return new PhotoView(photo.id(), photo.title(), photo.description(), photo.previewRef(), photo.tags());
     }
 }

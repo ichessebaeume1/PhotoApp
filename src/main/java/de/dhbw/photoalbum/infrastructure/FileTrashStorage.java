@@ -100,7 +100,7 @@ public final class FileTrashStorage implements TrashStorage {
         PhotoRemovalJournal journal = new PhotoRemovalJournal(PhotoRemovalJournal.CURRENT_SCHEMA_VERSION, albumId,
                 clock.instant().toString(), PhotoDocument.from(photo));
         try {
-            DataFiles.writeAtomically(journalFile(photo.id()),
+            DataFiles.writeAtomically(journalFile(albumId, photo.id()),
                     target -> JsonSupport.MAPPER.writeValue(target.toFile(), journal));
         } catch (IOException e) {
             LOG.log(System.Logger.Level.ERROR, "Journal für Fotoentfernung nicht geschrieben: " + photo.id(), e);
@@ -116,7 +116,7 @@ public final class FileTrashStorage implements TrashStorage {
         Objects.requireNonNull(photo, "Foto fehlt");
         TrashResult result = move(manifest(albumId, photo.id(), photo.title(), clock.instant(),
                 List.of(PhotoDocument.from(photo))));
-        DataFiles.deleteQuietly(journalFile(photo.id()));
+        DataFiles.deleteQuietly(journalFile(albumId, photo.id()));
         return result;
     }
 
@@ -136,7 +136,7 @@ public final class FileTrashStorage implements TrashStorage {
         if (manifest.photoId() == null) {
             throw new ValidationError("Der Papierkorbeintrag ist ein Album und kein einzelnes Foto.");
         }
-        return manifest.photos().get(0).toPhoto();
+        return albums.resolveSharedPhoto(manifest.photos().get(0).toPhoto());
     }
 
     /**
@@ -149,7 +149,17 @@ public final class FileTrashStorage implements TrashStorage {
     public void copyForRestore(UUID entryId) {
         TrashManifest manifest = readManifest(entryId);
         Path entryFiles = trashDirectory.resolve(entryId.toString()).resolve(FILES);
-        List<String> references = references(manifest);
+        List<String> references = privateReferences(manifest);
+        for (PhotoDocument document : manifest.photos()) {
+            Photo photo = document.toPhoto();
+            if (albums.isSharedPhoto(photo.id())) {
+                for (String reference : references(photo)) {
+                    if (!Files.isReadable(DataFiles.resolveReference(dataDirectory, reference))) {
+                        throw new StorageError("Eine gemeinsame Fotodatei konnte nicht gelesen werden.");
+                    }
+                }
+            }
+        }
         for (String reference : references) {
             Path copy = entryFiles.resolve(fileName(reference));
             if (!Files.isRegularFile(copy) || !Files.isReadable(copy)) {
@@ -183,11 +193,37 @@ public final class FileTrashStorage implements TrashStorage {
      */
     @Override
     public void purge(UUID entryId) {
+        albums.withPhotoLock(() -> {
+            purgeLocked(entryId);
+            return null;
+        });
+    }
+
+    private void purgeLocked(UUID entryId) {
         TrashManifest manifest = readManifest(entryId);
         if (manifest.photoId() == null) {
             albums.removeDeletedAlbum(manifest.albumId());
         }
+        Set<String> protectedReferences = activeReferences();
+        for (TrashManifest other : committedManifests()) {
+            if (!other.entryId().equals(entryId)) {
+                protectedReferences.addAll(references(other));
+            }
+        }
         removeUnreferencedOriginals(manifest, activeReferences());
+        for (PhotoDocument document : manifest.photos()) {
+            Photo photo = document.toPhoto();
+            if (albums.isSharedPhoto(photo.id()) && !protectedReferences.contains(photo.storageRef())) {
+                try {
+                    for (String reference : references(photo)) {
+                        files.delete(DataFiles.resolveReference(dataDirectory, reference));
+                    }
+                    albums.removeSharedPhoto(photo.id());
+                } catch (IOException e) {
+                    throw new StorageError("Das gemeinsame Foto konnte nicht endgültig gelöscht werden.", e);
+                }
+            }
+        }
         DataFiles.deleteRecursively(trashDirectory.resolve(entryId.toString()));
     }
 
@@ -198,6 +234,10 @@ public final class FileTrashStorage implements TrashStorage {
      * Commit bereinigen. Originale aktiver Alben werden nie entfernt.
      */
     public RecoveryResult recover() {
+        return albums.withPhotoLock(this::recoverLocked);
+    }
+
+    private RecoveryResult recoverLocked() {
         int discarded = discardIncompleteEntries();
         int completedRemovals = completePhotoRemovals();
         Set<UUID> albumsInTrash = new HashSet<>();
@@ -247,7 +287,7 @@ public final class FileTrashStorage implements TrashStorage {
         boolean committed = false;
         try {
             Files.createDirectories(entryDirectory.resolve(FILES));
-            List<String> references = references(manifest);
+            List<String> references = privateReferences(manifest);
             ensureFreeSpace(references);
             for (String reference : references) {
                 Path original = DataFiles.resolveReference(dataDirectory, reference);
@@ -305,7 +345,7 @@ public final class FileTrashStorage implements TrashStorage {
     private int removeUnreferencedOriginals(TrashManifest manifest, Set<String> activeReferences) {
         Path entryFiles = trashDirectory.resolve(manifest.entryId().toString()).resolve(FILES);
         int removed = 0;
-        for (String reference : references(manifest)) {
+        for (String reference : privateReferences(manifest)) {
             Path original = DataFiles.resolveReference(dataDirectory, reference);
             boolean safeToRemove = !activeReferences.contains(reference)
                     && Files.isRegularFile(entryFiles.resolve(fileName(reference)));
@@ -349,6 +389,17 @@ public final class FileTrashStorage implements TrashStorage {
         return references;
     }
 
+    private List<String> privateReferences(TrashManifest manifest) {
+        return manifest.photos().stream().map(PhotoDocument::toPhoto)
+                .filter(photo -> !albums.isSharedPhoto(photo.id()))
+                .flatMap(photo -> references(photo).stream()).toList();
+    }
+
+    private static List<String> references(Photo photo) {
+        return photo.previewRef() == null ? List.of(photo.storageRef())
+                : List.of(photo.storageRef(), photo.previewRef());
+    }
+
     private static String fileName(String reference) {
         return Path.of(reference).getFileName().toString();
     }
@@ -359,18 +410,15 @@ public final class FileTrashStorage implements TrashStorage {
      * Journal für den nächsten Start erhalten.
      */
     private int completePhotoRemovals() {
-        Set<UUID> photosInTrash = new HashSet<>();
-        for (TrashManifest manifest : committedManifests()) {
-            if (manifest.photoId() != null) {
-                photosInTrash.add(manifest.photoId());
-            }
-        }
+        List<TrashManifest> entries = committedManifests();
         int completed = 0;
         for (Path file : journalFiles()) {
             try {
                 PhotoRemovalJournal journal = readJournal(file);
                 Photo photo = journal.photo().toPhoto();
-                boolean moved = !photosInTrash.contains(photo.id()) && albums.withAlbumLock(journal.albumId(), () -> {
+                boolean alreadyMoved = entries.stream().anyMatch(entry -> photo.id().equals(entry.photoId())
+                        && journal.albumId().equals(entry.albumId()));
+                boolean moved = !alreadyMoved && albums.withAlbumLock(journal.albumId(), () -> {
                     if (albumStillContains(journal.albumId(), photo.id())) {
                         return false;
                     }
@@ -427,8 +475,8 @@ public final class FileTrashStorage implements TrashStorage {
         return journals;
     }
 
-    private Path journalFile(UUID photoId) {
-        return journalDirectory.resolve(photoId + ".json");
+    private Path journalFile(UUID albumId, UUID photoId) {
+        return journalDirectory.resolve(albumId + "-" + photoId + ".json");
     }
 
     private int discardIncompleteEntries() {

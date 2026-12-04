@@ -3,7 +3,7 @@ Status: Entwurf für Teamreview · Grundlage: [Anforderungen](REQUIREMENTS.md) u
 Die Diagramme beschreiben die Abläufe und Komponenten des Zielentwurfs.
 
 ## 1. Rahmen und Schichten
-Verbindlich aus euren Angaben: **10.000 Fotos pro Album**, 50 MB je Datei, Albumname 1–50
+Verbindlich aus euren Angaben: **100 Fotos pro Album**, 50 MB je Datei, Albumname 1–50
 Zeichen und nicht nur Leerzeichen, SHA-256-Duplikatprüfung innerhalb eines Albums.
 JPG, JPEG, PNG und SVG sind als Teamannahme festgehalten (A-09). Textgrenzen stehen in GR-04 und GR-05.
 
@@ -27,7 +27,7 @@ Composition Root außerhalb der fachlichen UI. Siehe [ADR-001](docs/adr/ADR-001-
 | ImageHasher | SHA-256 des validierten Snapshots; Adapter Sha256ImageHasher |
 | PhotoController | UI-Aufrufe und Darstellung, kurze Fehlermeldungen; keine Geschäftsregeln |
 
-Album prüft die 10.000-Grenze und Hash-Eindeutigkeit selbst in `checkCanAdd`/`addPhoto`.
+Album prüft die 100-Grenze und Hash-Eindeutigkeit selbst in `checkCanAdd`/`addPhoto`.
 Album erhöht seine Version bei jeder erfolgreichen Zustandsänderung, einschließlich
 Hinzufügen, Entfernen, Umbenennen, enthaltenen Fotometadaten sowie Löschen und Wiederherstellen.
 Album prüft den Namen im Konstruktor und in `rename`. Die geplante Metadatenbearbeitung
@@ -204,3 +204,11 @@ Wiederanlauf das Album nicht erneut in den Papierkorb legt.
 Dateien, die ein aktives Album referenziert, werden nie gelöscht. Die Aufbewahrungsdauer
 (30 Tage, GR-07) wird beim Erzeugen übergeben und als `expiresAt` gespeichert.
 
+
+## Gemeinsam genutzte Fotos (CR-1)
+
+Albumzuordnungen verweisen über dieselbe Foto-ID auf ein Original und seine Vorschau.
+Gemeinsame Metadaten liegen atomar in `shared-photos/<photoId>.json`; beim Lesen eines
+Albums werden sie anhand von ID, Hash und Referenzen zugeordnet. Album- und Papierkorboperationen
+mit Fotodaten verwenden eine gemeinsame Prozess- und Dateisperre. Papierkorbeinträge geteilter
+Fotos schützen die bestehenden Dateien bis zum letzten Verweis. Siehe [ADR-006](docs/adr/ADR-006-geteilte-fotos.md).

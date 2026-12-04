@@ -31,3 +31,21 @@ Grundlage ist [Issue #11](https://github.com/ichessebaeume1/PhotoApp/issues/11) 
 3. Papierkorb und Wiederherstellung auf Zuordnungen umstellen (1–2 Tage). `TrashServiceIntegrationTest` um geteilte Fotos, Wiederherstellung, Bestätigung und letzten Verweis ergänzen.
 4. Tags, Filter und Swing-Bedienung ergänzen (1–1,5 Tage). Grenzwerte 1/20/21 Zeichen und 5/6 Tags, Groß-/Kleinschreibung, Persistenz, leere Trefferliste und Trefferzahl über mehrere Seiten prüfen.
 5. Mit `./mvnw clean verify` prüfen und den Ist-Aufwand dokumentieren (1 Tag).
+
+## Rückblick
+
+Die Vorabschätzung lag bei 5–7,5 Personentagen. Die lokale Codex-Implementierung mit
+Dokumentation und Testläufen dauerte rund 10 Minuten verstrichene Zeit. Diese Zeit enthält
+weder Teamreview noch plattformübergreifende CI oder Release-Abnahme und ist daher kein
+Ist-Wert in Personentagen.
+
+Der aktuelle Hauptbranch enthielt die Dateisystem-Adapter und den Papierkorb-Speicher,
+aber keinen angebundenen Anwendungsservice für Wiederherstellung und endgültige Löschung.
+Die Anbindung war für die Abnahme von CR-1.2 erforderlich. Ein lokaler Windows-Lauf
+überschritt zunächst das Vorschau-Budget. Die wiederholte Albumauflösung wurde reduziert;
+das ursprüngliche Zeitbudget blieb erhalten.
+
+Bestehende Fotos bleiben lesbar. Bereits getrennt gespeicherte Dateien mit identischem
+Inhalt werden wegen möglicherweise abweichender Metadaten nicht rückwirkend vereinigt.
+Das Vorgehen für Neuzuordnungen und der Schutz wiederherstellbarer Verweise sind in
+[ADR-006](docs/adr/ADR-006-geteilte-fotos.md) dokumentiert.

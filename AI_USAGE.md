@@ -229,3 +229,9 @@ Dieses Protokoll hält fest, wie KI bei der Projektarbeit eingesetzt wurde und w
 - **Ergebnis und betroffene Dateien** …
 - **Übernommene oder verworfene Vorschläge mit Begründung** …
 - **Überprüfung und Reviewstand** …
+
+## Issue #11 – Change Request CR-1
+- **Aufgabe/Ziel:** Auftrag auswerten, Impact Analysis vor Codeänderungen erstellen und CR-1 umsetzen.
+- **Werkzeug:** Codex. Übernommen wurden der zentrale Metadatensatz bei Wiederverwendung und Tests mit echten lokalen Dateien.
+- **Verworfener Ansatz:** Mehrfaches Überschreiben derselben Metadaten in einzelnen Albumdateien. Ein Teilausfall könnte widersprüchliche Ansichten erzeugen.
+- **Teamreview:** Kapazitätsentscheidung, Bestandsdaten und Wiederherstellung geteilter Fotos prüfen.

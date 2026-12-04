@@ -64,14 +64,14 @@ Durchgezogene Linien zeigen Schnittstellen im Betrieb, gestrichelte Linien organ
 | ID | Regel |
 | --- | --- |
 | GR-01 | Ein importiertes Foto darf höchstens **50 MB** groß sein. Es gibt kein festes lokales Speicherlimit je Core; die lokale Nutzung ist durch den verfügbaren Gerätespeicher begrenzt. |
-| GR-02 | Ein Core darf höchstens **10.000 aktive Fotos** enthalten. Papierkorbinhalte zählen nicht zur aktiven Anzahl. |
+| GR-02 | Ein Core darf höchstens **100 aktive Fotos** enthalten. Papierkorbinhalte zählen nicht zur aktiven Anzahl. |
 | GR-03 | Für den aktuellen Umfang werden **JPG, JPEG, PNG und SVG** als Fotoformate verwendet. Diese Formatliste ist eine Teamannahme (A-09), noch nicht vom Auftraggeber bestätigt. Originaldateien werden nicht zusätzlich komprimiert oder verändert. **MP4 und andere Videos sind bis zur Klärung von Codec und Größenlimit ausgeschlossen.** |
 | GR-04 | Ein **Core-Name/Albumtitel ist Pflicht**, besitzt **1–50 Zeichen** nach Entfernen äußerer Leerzeichen und darf nicht nur aus Leerzeichen bestehen. Übliche Sonderzeichen und **Emojis sind erlaubt**. Ein bereits vorhandener Albumname wird automatisch durch eine angehängte „1“ unterschieden. |
 | GR-05 | Die **Core-/Albumbeschreibung ist optional, höchstens 500 Zeichen** lang und erlaubt wie der Albumtitel Sonderzeichen und Emojis. **Fototitel sind Pflicht und besitzen 1–100 Zeichen.** Die **optionale Memory-/Fotobeschreibung ist höchstens 500 Zeichen** lang. |
 | GR-06 | Inhaltsduplikate werden per **SHA-256 über die vollständigen Originaldateibytes** erkannt. Im selben Core wird ein erneuter Import mit gleichem Hash abgelehnt; dasselbe Foto ist in verschiedenen Cores erlaubt. Dateinamen entscheiden nicht über Duplikate. |
 | GR-07 | Gelöschte Memories liegen **30 Tage** in „Zuletzt gelöscht“. Sie sind vor Ablauf wiederherstellbar, **sofern die Bedingungen aus GR-08 erfüllt sind** und sie nicht manuell endgültig gelöscht wurden. Danach werden sie durch den lokal geplanten Bereinigungslauf endgültig gelöscht (A-10). Vor einer Core-Löschung wird eine Bestätigung verlangt; bei enthaltenen Fotos nennt der Hinweis die Auswirkungen auf diese. |
 | GR-08 | Wiederherstellung setzt eine noch laufende Frist, einen aktiven Ziel-Core, Platz unter dem Mengenlimit und **kein aktives SHA-256-Duplikat** voraus. Papierkorbinhalte belegen weiterhin lokalen Speicher. |
-| GR-09 | Mehrfachimport ist möglich. In einen neuen leeren Core werden die ersten **10.000 zulässigen Fotos** übernommen, darüber hinaus ausgewählte Fotos nicht; ein Hinweis nennt den nicht übernommenen Teil. Erfolgreiche Importe bleiben bestehen. Es wird kein weiterer Core für den Überhang angelegt. |
+| GR-09 | Mehrfachimport ist möglich. In einen neuen leeren Core werden die ersten **100 zulässigen Fotos** übernommen, darüber hinaus ausgewählte Fotos nicht; ein Hinweis nennt den nicht übernommenen Teil. Erfolgreiche Importe bleiben bestehen. Es wird kein weiterer Core für den Überhang angelegt. |
 | GR-10 | Sämtliche Fotos und Metadaten werden ausschließlich **lokal** gespeichert. Cloud-Synchronisierung und geräteübergreifender Zugriff gehören nicht zum aktuellen Systemumfang. |
 | GR-11 | Cores und Fotos werden standardmäßig nach Datum, alternativ alphabetisch oder benutzerdefiniert sortiert. Beim Öffnen eines Cores werden zunächst **bis zu 100 Bilder** vorgeladen; weitere werden in Blöcken zu 50 nachgeladen. Die Sortierreihenfolge ist in A-05 festgelegt. |
 
@@ -189,7 +189,7 @@ Die organisatorischen Stakeholder stehen im Kontextdiagramm. Cloud-Synchronisier
 
 ## 7. Funktionale Anforderungen
 
-Alle zehn Anforderungen sind **MUSS-Anforderungen**. Zugehörige Geschäftsregeln sind Bestandteil der Spezifikation; ausdrücklich offene Detailregeln sind noch keine abnahmefähige Festlegung.
+Alle Anforderungen sind **MUSS-Anforderungen**. Zugehörige Geschäftsregeln sind Bestandteil der Spezifikation; ausdrücklich offene Detailregeln sind noch keine abnahmefähige Festlegung.
 
 | ID | Use Case / Herleitung | Anforderung |
 | --- | --- | --- |
@@ -199,10 +199,14 @@ Alle zehn Anforderungen sind **MUSS-Anforderungen**. Zugehörige Geschäftsregel
 | FA-04 | UC-02 | Das System muss Nutzer:innen ermöglichen, einen leeren Core mit Pflichtnamen und optionaler Beschreibung gemäß GR-04/05 lokal zu erstellen. |
 | FA-05 | UC-03 | Das System muss aktive Cores und ihre Memories anzeigen, nach GR-11 sortieren und Bilder beim Scrollen nachladen. |
 | FA-06 | UC-04 | Das System muss Nutzer:innen ermöglichen, einen aktiven Core gemäß GR-04 umzubenennen. |
-| FA-07 | UC-05 | Nach bestätigter Sicherheitsabfrage muss das System den Core samt aktiven Memories gemäß GR-07 und A-03 in den Papierkorb verschieben. Bei enthaltenen Fotos muss die Abfrage auf deren Mitlöschung hinweisen. |
+| FA-07 | UC-05 | Nach bestätigter Sicherheitsabfrage muss das System den Core samt aktiven Memories gemäß GR-07 und A-03 in den Papierkorb verschieben. Die Abfrage muss auf das Entfernen der Fotozuordnungen hinweisen. |
 | FA-08 | UC-07 | Das System muss Nutzer:innen ermöglichen, Core-Beschreibungen und Memory-Titel/-Beschreibungen gemäß GR-05 zu speichern. Fototitel sind Pflicht mit 1–100 Zeichen; Fotobeschreibungen sind optional und höchstens 500 Zeichen lang (Annahme A-04). |
-| FA-09 | UC-06 | Das System muss Nutzer:innen ermöglichen, eine aktive Memory gemäß GR-07 in den Papierkorb zu verschieben. |
+| FA-09 | UC-06, CR-1.2 | Das System muss Nutzer:innen ermöglichen, eine Fotozuordnung in den Papierkorb zu verschieben. Andere Albumzuordnungen bleiben aktiv. |
 | FA-10 | UC-08 | Das System muss gelöschte Inhalte auf Wunsch vor Fristablauf **nur bei erfüllten Wiederherstellungsbedingungen** gemäß GR-08/A-03 wiederherstellen, auf bestätigten Wunsch endgültig löschen und bei Fristablauf automatisch endgültig löschen. |
+
+| FA-11 | CR-1.1 | Ein Foto muss in mehreren Alben mit einer Originaldatei sowie gemeinsamem Titel und gemeinsamer Beschreibung verfügbar sein. |
+| FA-12 | CR-1.3 | Nutzer:innen können bis zu fünf Tags mit je 1–20 Zeichen zuweisen und entfernen. Tags sind je Foto ohne Beachtung der Groß-/Kleinschreibung eindeutig. |
+| FA-13 | CR-1.4 | Die Albumansicht filtert nach einem Tag und zeigt die Anzahl aller passenden Fotos. |
 
 ## 8. Nichtfunktionale Anforderungen
 
@@ -224,12 +228,12 @@ Alle zehn Anforderungen sind **MUSS-Anforderungen**. Zugehörige Geschäftsregel
 | AK-01.1 | Aktiver Core, gültiges Foto; alle Importbedingungen erfüllt | Foto wird importiert | Eine Memory ist bytegleich lokal gespeichert; eine Netzwerkverbindung ist nicht erforderlich. |
 | AK-01.2 | Je eine lesbare, gültige Testdatei für JPG, JPEG, PNG und SVG; alle Importbedingungen erfüllt | Dateien werden importiert | Jede wird im Original übernommen. |
 | AK-01.3 | Gleiche Dateibytes bereits aktiv im Ziel-Core, neuer Dateiname | Kopie wird importiert | Duplikathinweis, keine zusätzliche Memory und keine zusätzliche aktive Belegung. |
-| AK-01.4 | Identischer Inhalt nur in Core A, Ziel ist Core B; alle übrigen Importbedingungen erfüllt | Datei wird in B importiert | Import gelingt; A bleibt unverändert. |
-| AK-01.5 | 9.999 aktive Fotos; kein Duplikat und alle übrigen Importbedingungen erfüllt | Ein zulässiges Foto wird importiert | Genau 10.000 aktive Fotos; Import gelingt. |
-| AK-01.6 | 10.000 aktive Fotos; alle übrigen Importbedingungen erfüllt | Weiteres Foto wird importiert | Mengenlimit wird genannt; kein weiterer Import. |
+| AK-01.4 | Identischer Inhalt nur in Core A, Ziel ist Core B; alle übrigen Importbedingungen erfüllt | Datei wird in B importiert | Import gelingt mit derselben Foto-ID und einer Originaldatei; A bleibt aktiv. |
+| AK-01.5 | 99 aktive Fotos; kein Duplikat und alle übrigen Importbedingungen erfüllt | Ein zulässiges Foto wird importiert | Genau 100 aktive Fotos; Import gelingt. |
+| AK-01.6 | 100 aktive Fotos; alle übrigen Importbedingungen erfüllt | Weiteres Foto wird importiert | Mengenlimit wird genannt; kein weiterer Import. |
 | AK-01.7 | Foto mit genau 50 MB; kein Duplikat und alle übrigen Importbedingungen erfüllt | Foto wird importiert | Import gelingt. |
 | AK-01.8 | Foto mit 50 MB plus einem Byte; alle übrigen Importbedingungen erfüllt | Import wird versucht | Dateigrößenlimit wird genannt; kein Import. |
-| AK-01.9 | Leerer Core; 10.001 unterschiedliche zulässige Fotos, ausreichend lokaler Speicher | Mehrfachimport wird bestätigt | Erste 10.000 in Dateiauswahlreihenfolge werden übernommen; weiteres Foto nicht; Hinweis auf nicht übernommenen Teil. |
+| AK-01.9 | Leerer Core; 101 unterschiedliche zulässige Fotos, ausreichend lokaler Speicher | Mehrfachimport wird bestätigt | Erste 100 in Dateiauswahlreihenfolge werden übernommen; weiteres Foto nicht; Hinweis auf nicht übernommenen Teil. |
 | AK-01.10 | Nicht unterstütztes Format (z. B. HEIC oder MP4) oder unlesbare Datei mit unterstützter Endung | Import wird versucht | Konkreter Ablehnungsgrund; keine Memory und kein dauerhaft belegter Zusatzspeicher. |
 | AK-01.11 | Zulässiges Foto; lokales Speichern schlägt fehl | Import wird versucht | Lokaler Speicherfehler; keine teilweise angelegte Memory, temporäre Daten verworfen. |
 | AK-01.12 | Dateiendung eines unterstützten Formats in Großbuchstaben; Dateiinhalt gültig | Foto wird importiert | Import gelingt (A-07). |
@@ -245,15 +249,15 @@ Alle zehn Anforderungen sind **MUSS-Anforderungen**. Zugehörige Geschäftsregel
 | AK-04.6 | Freier Name „Urlaub ☀“, unter der Grenze; übrige Bedingungen erfüllt | Core wird erstellt | Name einschließlich Emoji wird angenommen. |
 | AK-05.1 | Core enthält zwei aktive und eine gelöschte Memory | Core wird geöffnet | Zwei aktive Memories sind sichtbar; gelöschte nur im Papierkorb. |
 | AK-05.2 | Aktiver Core ohne Memories | Core wird geöffnet | Leerer Zustand und Anzahl 0, kein Fehler. |
-| AK-05.3 | Core mit 150 aktiven Fotos mit unterschiedlichen Importzeitpunkten | Core wird geöffnet | Die 100 zuletzt importierten Fotos werden zuerst geladen (A-05). |
-| AK-05.4 | Erste 100 von 150 Fotos geladen | Nutzer:in scrollt über den geladenen Bereich hinaus | Die nächsten 50 Fotos werden nachgeladen und erreichbar (A-05). |
+| AK-05.3 | Core mit 100 aktiven Fotos mit unterschiedlichen Importzeitpunkten | Core wird geöffnet | Alle 100 Fotos werden in absteigender Importreihenfolge geladen (A-05). |
+| AK-05.4 | Erste 100 eines Bestandsalbums mit 150 Fotos geladen | Nutzer:in scrollt über den geladenen Bereich hinaus | Die nächsten 50 Fotos werden nachgeladen und erreichbar (A-05). |
 | AK-05.5 | Cores/Fotos mit unterschiedlichen Namen | Nutzer:in wählt alphabetische Sortierung | Anzeige folgt aufsteigend dem Core-Namen beziehungsweise Fototitel (A-05). |
 | AK-05.6 | Benutzerdefinierte Sortierung ausgewählt | Nutzer:in verschiebt ein Element per langem Drücken und Drag-and-drop | Angezeigte Reihenfolge folgt der gewählten Position. |
 | AK-06.1 | Aktiver Core, freier gültiger neuer Name | Umbenennung wird bestätigt | Name geändert; Core-ID und Memories unverändert. |
 | AK-06.2 | Neuer Name nach Trimmen leer oder länger als 50 Zeichen | Umbenennung wird bestätigt | Fehlermeldung; bisheriger Name bleibt erhalten. |
 | AK-06.3 | Neuer Name bereits belegt; kleinster freier Zahlzusatz passt in die 50-Zeichen-Grenze | Umbenennung wird bestätigt | Der eindeutig ergänzte Name wird verwendet; andere Cores bleiben unverändert (A-08). |
 | AK-07.1 | Core mit aktiven Memories | Nutzer:in fordert Core-Löschung an | Sicherheitsabfrage weist auf enthaltene Fotos und deren Verschieben in den Papierkorb hin; noch keine Löschung. |
-| AK-07.2 | Sicherheitsabfrage geöffnet | Nutzer:in bestätigt Core-Löschung | Core und aktive Memories im Papierkorb; bisherige Frist bereits gelöschter Memories unverändert. |
+| AK-07.2 | Sicherheitsabfrage geöffnet | Nutzer:in bestätigt Core-Löschung | Core und seine aktiven Zuordnungen im Papierkorb; andere Alben und die Frist bereits gelöschter Zuordnungen bleiben unverändert. |
 | AK-07.3 | Sicherheitsabfrage geöffnet | Nutzer:in bricht ab | Core und Memories bleiben unverändert aktiv. |
 | AK-08.1 | Core-Beschreibung mit genau 500 zulässigen Zeichen; übrige Bedingungen erfüllt | Beschreibung wird gespeichert | Vollständig abrufbar; Originaldateien unverändert. |
 | AK-08.2 | Core-Beschreibung mit 501 Zeichen | Speicherung wird bestätigt | Hinweis; bisherige Beschreibung bleibt erhalten. |
@@ -263,16 +267,21 @@ Alle zehn Anforderungen sind **MUSS-Anforderungen**. Zugehörige Geschäftsregel
 | AK-08.6 | Aktive Memory; neuer Titel mit genau einem zulässigen Nicht-Leerzeichen | Titeländerung wird bestätigt | Titel wird gespeichert; Mindestlänge erfüllt. |
 | AK-08.7 | Aktive Memory; Fotobeschreibung mit genau 500 Zeichen | Beschreibung wird gespeichert | Beschreibung ist vollständig abrufbar; Originaldatei unverändert (Annahme A-04). |
 | AK-08.8 | Aktive Memory; Fotobeschreibung mit 501 Zeichen | Speicherung wird bestätigt | Hinweis; bisherige Beschreibung bleibt erhalten (Annahme A-04). |
-| AK-09.1 | Aktive Memory im Core | Nutzer:in entfernt die Memory | Mit Löschzeitpunkt im Papierkorb; nicht aktiv; externe Importquelle unverändert. |
-| AK-09.2 | Core an der Mengengrenze | Eine Memory wird entfernt | Aktive Anzahl sinkt um 1; Datei belegt im Papierkorb weiterhin physischen Speicher. |
+| AK-09.1 | Aktive Memory im Core | Nutzer:in entfernt die Memory | Zuordnung mit Löschzeitpunkt im Papierkorb; in anderen Alben bleibt das Foto aktiv. Die externe Importquelle bleibt unverändert. |
+| AK-09.2 | Core an der Mengengrenze | Eine Memory wird entfernt | Aktive Anzahl sinkt um 1; das Original bleibt für die Wiederherstellung verfügbar. |
 | AK-10.1 | Frist läuft noch; aktiver Ziel-Core; kein aktives Duplikat, alle Mengen-/Speicherbedingungen erfüllt | Wiederherstellung wird bestätigt | Memory mit Daten/Metadaten aktiv; aktive Anzahl und Belegung steigen entsprechend. |
-| AK-10.2 | Memory im Papierkorb | Nutzer:in bestätigt endgültige Löschung | Lokal appverwaltete Daten werden endgültig entfernt; keine Wiederherstellung. |
+| AK-10.2 | Memory im Papierkorb | Nutzer:in bestätigt endgültige Löschung | Die Zuordnung wird endgültig entfernt. Ohne aktive oder wiederherstellbare Verweise wird auch die appverwaltete Originaldatei endgültig entfernt. |
 | AK-10.3 | Löschfrist von 30 Tagen erreicht | Anwendungsstart oder täglicher Bereinigungslauf wird ausgeführt | Memory wird spätestens 24 Stunden nach Fristablauf endgültig gelöscht und kann nicht wiederhergestellt werden (A-10). |
 | AK-10.4 | Core gelöscht, Frist läuft; alle Wiederherstellungsbedingungen erfüllt | Core wird wiederhergestellt | Core und mit ihm gelöschte, noch gültige Memories aktiv; früher einzeln gelöschte bleiben im Papierkorb. |
-| AK-10.5 | Frist läuft, kein Duplikat, Ziel-Core bereits mit 10.000 aktiven Fotos | Wiederherstellung einer Memory wird versucht | Voll-Hinweis; Memory, ursprüngliche Frist und Core bleiben unverändert. |
-| AK-10.6 | Frist läuft; aktiver Ziel-Core; **kein aktives Inhaltsduplikat**; Wiederherstellung ergibt genau 10.000 Fotos und alle übrigen Speicher-/Wiederherstellungsbedingungen sind erfüllt | Wiederherstellung wird bestätigt | Wiederherstellung gelingt. |
+| AK-10.5 | Frist läuft, kein Duplikat, Ziel-Core bereits mit 100 aktiven Fotos | Wiederherstellung einer Memory wird versucht | Voll-Hinweis; Memory, ursprüngliche Frist und Core bleiben unverändert. |
+| AK-10.6 | Frist läuft; aktiver Ziel-Core; **kein aktives Inhaltsduplikat**; Wiederherstellung ergibt genau 100 Fotos und alle übrigen Speicher-/Wiederherstellungsbedingungen sind erfüllt | Wiederherstellung wird bestätigt | Wiederherstellung gelingt. |
 | AK-10.7 | Frist läuft; gleiche SHA-256 bereits aktiv im Ziel-Core, auch wenn die Wiederherstellung genau eine Mengengrenze erreichen würde | Wiederherstellung wird versucht | Duplikathinweis; Memory bleibt mit unveränderter Frist im Papierkorb. |
 | AK-10.8 | Frist abgelaufen; Datei noch nicht physisch bereinigt | Wiederherstellung wird versucht | Ablehnung wegen Fristablauf, keine aktive Memory. |
+| AK-11.1 | Foto liegt in Album A | Foto wird zusätzlich Album B zugeordnet | Beide Alben zeigen dasselbe Foto; seine Originaldatei ist einmal gespeichert. |
+| AK-11.2 | Ein Foto liegt in zwei Alben | Titel oder Beschreibung wird bearbeitet | Beide Alben zeigen die Änderung auch nach Neustart. |
+| AK-12.1 | Ein Foto besitzt vier gültige Tags | Ein fünfter gültiger Tag wird hinzugefügt und anschließend entfernt | Beide Aktionen werden gespeichert. |
+| AK-12.2 | Ein Foto besitzt bereits den Tag Urlaub oder fünf Tags | Urlaub in anderer Schreibweise, ein sechster Tag oder ein Tag außerhalb 1–20 Zeichen wird gespeichert | Begründete Ablehnung bei unveränderten Tags. |
+| AK-13.1 | Zwei Fotos des Albums haben denselben Tag; weitere sind unpassend | Nach dem Tag wird auch in anderer Schreibweise gefiltert | Beide passenden Fotos sind erreichbar; die Trefferzahl ist 2, unabhängig von der Seitengröße. |
 | AK-NFA-02.1 | Ein spezifizierter Fehlerfall wird ausgelöst | System zeigt die Fehlermeldung | Konkreter Grund genannt, höchstens 50 Wörter nach vereinbarter Zählweise. |
 | AK-NFA-01.1 | 100 lokale Bilddateien und zugehörige Vorschaudateien liegen vor der Messung auf dem Datenträger; Java 21, Linux-CI-Runner | Core wird geöffnet; Zeit bis zur Anzeige des 100. bereits gespeicherten Vorschaubilds wird gemessen | Messwert maximal 2 Sekunden; Vorschauerzeugung liegt nicht in der Messzeit; Runner-Image und Messwert werden protokolliert (A-06). |
 | AK-NFA-03.1 | CI-Matrix mit Java 21 auf `ubuntu-latest`, `windows-latest` und `macos-latest`; Abnahmetests für Core-Erstellung, Fotoimport und Wiederherstellung sind vorhanden | `mvnw clean verify` wird in allen drei Jobs ausgeführt und durchläuft alle drei Szenarien | Alle drei Jobs und alle drei Abnahmeszenarien bestehen; Runner-Image und Java-Version werden protokolliert. |

@@ -3,6 +3,9 @@
 ## [Unreleased]
 
 ### Added
+- Fotos mit gemeinsamem Original und Metadaten mehreren Alben zuordnen, Tags bearbeiten
+  und Albumansichten nach Tag filtern. Der Papierkorb erhält wiederherstellbare
+  Zuordnungen. Neue Zuordnungen sind auf 100 Fotos pro Album begrenzt. (#11)
 - Swing-Benutzeroberfläche für Albumverwaltung und Fotoverwaltung; Main verdrahtet
   Dateisystem-Adapter, Anwendungsservices und UI. Daten werden unter `~/.photo-album`
   gespeichert und beim Start werden Staging-Reste sowie Papierkorb-Einträge wiederaufbereitet.

@@ -4,6 +4,7 @@ import de.dhbw.photoalbum.application.AddPhotoCommand;
 import de.dhbw.photoalbum.application.AlbumDetails;
 import de.dhbw.photoalbum.application.AlbumSummary;
 import de.dhbw.photoalbum.application.PhotoPage;
+import de.dhbw.photoalbum.application.PhotoPageRequest;
 import de.dhbw.photoalbum.application.PhotoView;
 import de.dhbw.photoalbum.application.SourceRef;
 import de.dhbw.photoalbum.application.error.AlbumNotFound;
@@ -12,10 +13,12 @@ import de.dhbw.photoalbum.application.error.PhotoNotFound;
 import de.dhbw.photoalbum.application.error.StorageError;
 import de.dhbw.photoalbum.application.service.AlbumApplicationService;
 import de.dhbw.photoalbum.application.service.PhotoApplicationService;
+import de.dhbw.photoalbum.application.service.TrashApplicationService;
 import de.dhbw.photoalbum.application.usecase.AddPhotoUseCase;
 import de.dhbw.photoalbum.application.usecase.DeleteAlbumUseCase;
 import de.dhbw.photoalbum.application.usecase.ManageAlbumsUseCase;
 import de.dhbw.photoalbum.application.usecase.ManagePhotosUseCase;
+import de.dhbw.photoalbum.application.usecase.ManageTrashUseCase;
 import de.dhbw.photoalbum.domain.AlbumFull;
 import de.dhbw.photoalbum.domain.DuplicatePhoto;
 import de.dhbw.photoalbum.domain.SortOrder;
@@ -68,6 +71,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
+import javax.swing.JTextField;
 import javax.swing.JToolBar;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
@@ -83,6 +87,7 @@ public final class Main {
     private final DeleteAlbumUseCase deletions;
     private final ManagePhotosUseCase photos;
     private final AddPhotoUseCase photoImports;
+    private final ManageTrashUseCase trash;
     private final JFrame window = new JFrame("Photo Album");
     private final DefaultListModel<AlbumSummary> albumModel = new DefaultListModel<>();
     private final JList<AlbumSummary> albumList = new JList<>(albumModel);
@@ -96,6 +101,12 @@ public final class Main {
     private final JButton deleteAlbumButton = new JButton("Album löschen");
     private final JButton addPhotoButton = new JButton("Foto hinzufügen");
     private final JButton editPhotoButton = new JButton("Titel / Beschreibung");
+    private final JButton editTagsButton = new JButton("Tags bearbeiten");
+    private final JButton sharePhotoButton = new JButton("Zu Album hinzufügen");
+    private final JButton trashButton = new JButton("Papierkorb");
+    private final JButton filterTagButton = new JButton("Tag-Filter");
+    private final JLabel matchCountLabel = new JLabel();
+    private String filterTag;
     private final JButton removePhotoButton = new JButton("Foto entfernen");
     private final JButton refreshButton = new JButton("Aktualisieren");
     private final JComboBox<SortOrder> sortOrderBox = new JComboBox<>(SortOrder.values());
@@ -115,11 +126,12 @@ public final class Main {
     private boolean updatingAlbumSelection;
 
     private Main(ManageAlbumsUseCase albums, DeleteAlbumUseCase deletions,
-                 ManagePhotosUseCase photos, AddPhotoUseCase photoImports) {
+                 ManagePhotosUseCase photos, AddPhotoUseCase photoImports, ManageTrashUseCase trash) {
         this.albums = Objects.requireNonNull(albums);
         this.deletions = Objects.requireNonNull(deletions);
         this.photos = Objects.requireNonNull(photos);
         this.photoImports = Objects.requireNonNull(photoImports);
+        this.trash = Objects.requireNonNull(trash);
     }
 
     public static void main(String[] args) {
@@ -147,9 +159,23 @@ public final class Main {
             albumRepository, photoStorage,
             new FileImageFactsInspector(staging), new Sha256ImageHasher(staging)
         );
+        TrashApplicationService trashService = new TrashApplicationService(albumRepository, trash, clock);
+        var cleanup = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(task -> {
+            Thread worker = new Thread(task, "photo-album-papierkorb");
+            worker.setDaemon(true);
+            return worker;
+        });
+        cleanup.scheduleWithFixedDelay(() -> {
+            try {
+                trashService.purgeExpired();
+            } catch (RuntimeException error) {
+                System.getLogger(Main.class.getName()).log(System.Logger.Level.WARNING,
+                        "Papierkorb konnte nicht vollständig bereinigt werden.", error);
+            }
+        }, 0, 1, java.util.concurrent.TimeUnit.DAYS);
 
         SwingUtilities.invokeLater(() ->
-            new Main(albumService, albumService, photoService, photoService).createWindow()
+            new Main(albumService, albumService, photoService, photoService, trashService).createWindow()
         );
     }
 
@@ -166,6 +192,11 @@ public final class Main {
         toolbar.addSeparator();
         toolbar.add(addPhotoButton);
         toolbar.add(editPhotoButton);
+        toolbar.add(editTagsButton);
+        toolbar.add(sharePhotoButton);
+        toolbar.add(filterTagButton);
+        toolbar.add(matchCountLabel);
+        toolbar.add(trashButton);
         toolbar.add(removePhotoButton);
         toolbar.addSeparator();
         toolbar.add(new JLabel("Fotos sortieren: "));
@@ -225,6 +256,10 @@ public final class Main {
         deleteAlbumButton.addActionListener(event -> deleteAlbum());
         addPhotoButton.addActionListener(event -> addPhoto());
         editPhotoButton.addActionListener(event -> editPhotoMetadata());
+        editTagsButton.addActionListener(event -> editPhotoTags());
+        sharePhotoButton.addActionListener(event -> sharePhoto());
+        filterTagButton.addActionListener(event -> filterByTag());
+        trashButton.addActionListener(event -> showTrash());
         removePhotoButton.addActionListener(event -> removePhoto());
         refreshButton.addActionListener(event -> refreshAlbums(null));
         loadMoreButton.addActionListener(event -> loadMorePhotos());
@@ -289,6 +324,7 @@ public final class Main {
     }
 
     private void refreshSelectedAlbum() {
+        matchCountLabel.setText("");
         UUID albumId = selectedAlbumId();
         if (albumId == null) {
             albumDescription.setText(" ");
@@ -300,9 +336,10 @@ public final class Main {
         previewCache.clear();
         photoOffset = 0;
         hasMorePhotos = false;
+        PhotoPageRequest request = new PhotoPageRequest(0, INITIAL_PHOTO_PAGE_SIZE, filterTag);
         runAsync(() -> new AlbumPage(
             albums.getAlbum(albumId),
-            photos.listPhotos(albumId, 0, INITIAL_PHOTO_PAGE_SIZE, sortOrder)
+            photos.listPhotos(albumId, request, sortOrder)
         ), data -> {
             if (!albumId.equals(selectedAlbumId())) {
                 return;
@@ -324,7 +361,8 @@ public final class Main {
         }
         int requestedOffset = photoOffset;
         int pageSize = requestedOffset == 0 ? INITIAL_PHOTO_PAGE_SIZE : PHOTO_PAGE_SIZE;
-        runAsync(() -> photos.listPhotos(albumId, requestedOffset, pageSize, sortOrder),
+        PhotoPageRequest request = new PhotoPageRequest(requestedOffset, pageSize, filterTag);
+        runAsync(() -> photos.listPhotos(albumId, request, sortOrder),
             page -> {
                 if (albumId.equals(selectedAlbumId())) {
                     appendPhotoPage(page, true);
@@ -333,6 +371,7 @@ public final class Main {
     }
 
     private void appendPhotoPage(PhotoPage page, boolean append) {
+        matchCountLabel.setText(filterTag == null ? "" : filterTag + " · " + page.totalMatches() + " Treffer");
         if (!append) {
             photoModel.clear();
         }
@@ -410,7 +449,7 @@ public final class Main {
         runAsync(() -> deletions.requestDeletion(selected.id()), preview -> {
             int result = JOptionPane.showConfirmDialog(window,
                 "Soll das Album \"" + preview.name() + "\" mit " + preview.photoCount()
-                    + " Fotos gelöscht werden? Die Fotos werden in den Papierkorb verschoben.",
+                    + " Fotos gelöscht werden? Die Zuordnungen dieses Albums werden in den Papierkorb verschoben.",
                 "Album löschen", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
             if (result == JOptionPane.OK_OPTION) {
                 runAsync(() -> {
@@ -490,6 +529,97 @@ public final class Main {
         });
     }
 
+    private void filterByTag() {
+        String entered = JOptionPane.showInputDialog(window, "Tag eingeben. Leer lassen, um alle Fotos anzuzeigen.",
+                filterTag == null ? "" : filterTag);
+        if (entered != null) {
+            try {
+                filterTag = new PhotoPageRequest(0, 0, entered).tag();
+                refreshSelectedAlbum();
+            } catch (ValidationError error) {
+                JOptionPane.showMessageDialog(window, error.getMessage(), "Ungültiger Tag", JOptionPane.ERROR_MESSAGE);
+            }
+        }
+    }
+
+    private void editPhotoTags() {
+        AlbumSummary album = selectedAlbum();
+        PhotoView photo = photoList.getSelectedValue();
+        if (album == null || photo == null) {
+            return;
+        }
+        JTextField[] fields = new JTextField[5];
+        Object[] inputs = new Object[fields.length + 1];
+        inputs[0] = new JLabel("Bis zu fünf Tags. Leere Felder werden übersprungen.");
+        for (int index = 0; index < fields.length; index++) {
+            fields[index] = new JTextField(index < photo.tags().size() ? photo.tags().get(index) : "", 20);
+            inputs[index + 1] = fields[index];
+        }
+        if (JOptionPane.showConfirmDialog(window, inputs, "Tags bearbeiten",
+                JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
+            List<String> tags = java.util.Arrays.stream(fields).map(JTextField::getText)
+                    .filter(tag -> !tag.isBlank()).toList();
+            runAsync(() -> photos.editPhotoTags(album.id(), photo.id(), tags, album.version()),
+                    ignored -> refreshSelectedAlbum());
+        }
+    }
+
+    private void sharePhoto() {
+        UUID sourceId = selectedAlbumId();
+        PhotoView photo = photoList.getSelectedValue();
+        if (sourceId == null || photo == null) {
+            return;
+        }
+        runAsync(albums::listAlbums, activeAlbums -> {
+            List<AlbumSummary> targets = activeAlbums.stream()
+                    .filter(album -> !album.id().equals(sourceId)).toList();
+            if (targets.isEmpty()) {
+                JOptionPane.showMessageDialog(window, "Es gibt kein weiteres Album.");
+                return;
+            }
+            JComboBox<String> choices = new JComboBox<>(targets.stream().map(AlbumSummary::name).toArray(String[]::new));
+            if (JOptionPane.showConfirmDialog(window, choices, "Zu Album hinzufügen",
+                    JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
+                UUID targetId = targets.get(choices.getSelectedIndex()).id();
+                runAsync(() -> photos.addExistingPhoto(sourceId, photo.id(), targetId),
+                        ignored -> refreshAlbums(targetId));
+            }
+        });
+    }
+
+    private void showTrash() {
+        runAsync(trash::listTrash, entries -> {
+            if (entries.isEmpty()) {
+                JOptionPane.showMessageDialog(window, "Der Papierkorb ist leer.");
+                return;
+            }
+            JComboBox<String> choices = new JComboBox<>(entries.stream().map(entry ->
+                    (entry.isAlbum() ? "Album: " : "Foto: ") + entry.title() + " · " + entry.deletedAt()
+            ).toArray(String[]::new));
+            int action = JOptionPane.showOptionDialog(window, choices, "Papierkorb",
+                    JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null,
+                    new String[]{"Wiederherstellen", "Endgültig löschen", "Schließen"}, null);
+            UUID entryId = entries.get(choices.getSelectedIndex()).id();
+            if (action == 0) {
+                runAsync(() -> {
+                    trash.restore(entryId);
+                    return null;
+                }, ignored -> refreshAlbums(selectedAlbumId()));
+            } else if (action == 1) {
+                runAsync(() -> trash.requestPermanentDeletion(entryId), entry -> {
+                    if (JOptionPane.showConfirmDialog(window, "Papierkorbeintrag „" + entry.title()
+                            + "“ endgültig löschen?", "Löschung bestätigen", JOptionPane.OK_CANCEL_OPTION)
+                            == JOptionPane.OK_OPTION) {
+                        runAsync(() -> {
+                            trash.confirmPermanentDeletion(entryId);
+                            return null;
+                        }, ignored -> refreshAlbums(selectedAlbumId()));
+                    }
+                });
+            }
+        });
+    }
+
     private void removePhoto() {
         AlbumSummary album = requireSelectedAlbum();
         PhotoView photo = photoList.getSelectedValue();
@@ -555,6 +685,10 @@ public final class Main {
         deleteAlbumButton.setEnabled(!busy && albumSelected);
         addPhotoButton.setEnabled(!busy && albumSelected);
         editPhotoButton.setEnabled(!busy && albumSelected && photoSelected);
+        editTagsButton.setEnabled(!busy && albumSelected && photoSelected);
+        sharePhotoButton.setEnabled(!busy && albumSelected && photoSelected);
+        filterTagButton.setEnabled(!busy && albumSelected);
+        trashButton.setEnabled(!busy);
         removePhotoButton.setEnabled(!busy && albumSelected && photoSelected);
         refreshButton.setEnabled(!busy);
         loadMoreButton.setEnabled(!busy && hasMorePhotos);

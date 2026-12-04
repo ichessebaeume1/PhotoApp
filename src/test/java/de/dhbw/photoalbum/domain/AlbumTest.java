@@ -56,14 +56,14 @@ class AlbumTest {
         assertEquals(1, second.photoCount());
     }
 
-    @Test void acceptsTenThousandAndRejectsNextWithoutChangingState() {
+    @Test void acceptsOneHundredAndRejectsNextWithoutChangingState() {
         Album album = new Album(UUID.randomUUID(), "Großes Album");
-        for (int n = 1; n <= 9_999; n++) album.addPhoto(photo(n));
-        assertEquals(9_999, album.photoCount());
-        album.addPhoto(photo(10_000));
+        for (int n = 1; n <= 99; n++) album.addPhoto(photo(n));
+        assertEquals(99, album.photoCount());
+        album.addPhoto(photo(100));
         var before = album.photos();
-        assertThrows(AlbumFull.class, () -> album.addPhoto(photo(10_001)));
-        assertEquals(10_000, album.photoCount());
+        assertThrows(AlbumFull.class, () -> album.addPhoto(photo(101)));
+        assertEquals(100, album.photoCount());
         assertEquals(before, album.photos());
         assertThrows(UnsupportedOperationException.class, () -> album.photos().clear());
     }
