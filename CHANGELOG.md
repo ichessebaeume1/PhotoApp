@@ -3,12 +3,30 @@
 ## [Unreleased]
 
 ### Added
+- `FileAlbumRepository`: Alben werden als JSON im lokalen Dateisystem gespeichert, mit atomarem
+  Schreiben, Album- und Namenssperren sowie Fehlerbehandlung für beschädigte Dateien. Speicherformat
+  in ARCHITECTURE.md dokumentiert, Integrationstests mit `@TempDir`. (#22)
+- ADR-005: Jackson als JSON-Bibliothek. (#22)
+- Fotoimport im Dateisystem: `StagingArea` (Snapshot mit Größengrenze), `FileImageFactsInspector`
+  (Formaterkennung nach Inhalt), `Sha256ImageHasher` und `FilePhotoStorage` (unveränderte
+  Originale, PNG-Vorschauen, Seitenabruf, Vorschauzugriff). Abnahmeszenario Fotoimport als
+  Integrationstest. (#22)
+- Papierkorb im Dateisystem (`FileTrashStorage`): Copy-before-delete mit byteweiser Prüfung, Manifest als
+  Commit, Zurückkopieren, endgültiges Löschen und Wiederanlauf nach Absturz gemäß ADR-003. (#22)
 - Fachliche Album-/Fotoregeln und Anwendungsfälle für Albumverwaltung, Fotoimport,
   Vorschauen, Metadaten, Entfernen und Löschen gemäß Issue #21 implementiert.
 - Unit-Tests für Anwendungsservices mit In-Memory-Repository und Foto-Storage-Stubs ergänzt.
 - Java-Verträge für Domäne, Anwendungsfälle und Outbound-Ports samt fachlichen Fehlertypen bereitgestellt. (#20)
 
+### Fixed
+- Review zu PR #27: Ein endgültig gelöschtes Album kehrt nach einem Neustart nicht mehr in den
+  Papierkorb zurück. Das Entfernen eines Fotos wird vor dem Speichern journalisiert, damit ein
+  Absturz kein Foto verliert. Das Zurückkopieren bricht bei fehlender Kopie ab, nicht lesbare
+  Daten werden als Fehler statt als „leer“ gemeldet, und SVGs müssen wohlgeformtes XML sein. (#22)
+
 ### Changed
+- `PhotoStorage.movePhotoToTrash` erhält das entfernte Foto statt nur der ID, damit der Papierkorb es wiederherstellen kann. (#22)
+- ADR-002: Originale und Vorschauen liegen unter `data/photos/` und `data/previews/` statt im Albumverzeichnis. (#22)
 - Architekturreview #17 umgesetzt: ImportPolicy entscheidet über ImageFacts, Album besitzt die
   Versionsprüfung beim Löschen, PhotoView/TrashResult und der Konfliktpfad sind modelliert;
   Architekturtexte und Diagrammquellen abgeglichen.

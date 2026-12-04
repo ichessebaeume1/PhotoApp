@@ -141,9 +141,10 @@ public final class PhotoApplicationService implements AddPhotoUseCase, ManagePho
                     .orElseThrow(() -> new PhotoNotFound("Das Foto wurde im Album nicht gefunden."));
             int originalIndex = album.photoIndex(photoId);
             Photo removed = album.removePhoto(photoId);
+            photos.recordPhotoRemoval(albumId, removed);
             albums.save(album);
             try {
-                photos.movePhotoToTrash(albumId, photoId);
+                photos.movePhotoToTrash(albumId, removed);
             } catch (StorageError storageError) {
                 album.restorePhoto(removed, originalIndex);
                 try {

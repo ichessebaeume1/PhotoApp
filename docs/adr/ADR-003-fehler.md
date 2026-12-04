@@ -68,7 +68,16 @@ Einmalige Operation-IDs und commit-Markierungen machen Wiederholungen erkennbar.
 eine technische Grenze; in Block 4 sind Flush/Atomic-Move und Recovery mit Fehlerinjektion zu testen.
 Endgültiges Löschen ist ein **eigener**, erneut bestätigter Anwendungsfall; keine automatische
 Papierkorbleerung ohne geklärte Aufbewahrung. Entfernen einzelner Fotos soll dieselbe
-Copy-before-delete-Regel nutzen. Diese Abläufe sind entworfen, noch nicht implementiert.
+Copy-before-delete-Regel nutzen.
+
+**Umsetzung (#22):** `FileTrashStorage`. Das Eintragsverzeichnis `trash/<entryId>/` ohne `manifest.json`
+dient als Journal (die Operation-ID ist die Eintrags-ID); das atomare Schreiben von `manifest.json` ist der
+Commit. Die Albumversion wird nicht gesondert journalisiert, weil der Wiederanlauf nur den Löschstatus und
+das Vorhandensein eines Manifests auswertet. Beim Entfernen eines einzelnen Fotos steht das Foto nach dem
+Speichern nicht mehr im Album; deshalb schreibt `PhotoStorage.recordPhotoRemoval` vor dem Speichern ein
+Journal mit den Fotometadaten (`trash-journal/<photoId>.json`). Der Wiederanlauf schließt die Verschiebung
+ab, wenn das Foto im gespeicherten Album fehlt, und verwirft das Journal sonst (Review zu PR #27).
+Details: ARCHITECTURE.md, Abschnitt 7.
 
 ## Verworfene Alternative
 Erst Dateien verschieben, danach JSON speichern: bei Fehlern kann ein aktives Album auf

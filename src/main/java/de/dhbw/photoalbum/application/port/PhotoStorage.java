@@ -8,6 +8,7 @@ import de.dhbw.photoalbum.application.StoredPhoto;
 import de.dhbw.photoalbum.application.TrashResult;
 import de.dhbw.photoalbum.application.error.StorageError;
 import de.dhbw.photoalbum.domain.ImportPolicy;
+import de.dhbw.photoalbum.domain.Photo;
 import de.dhbw.photoalbum.domain.SortOrder;
 import de.dhbw.photoalbum.domain.ValidationError;
 import java.util.UUID;
@@ -39,8 +40,20 @@ public interface PhotoStorage {
      */
     TrashResult moveToTrash(UUID albumId);
 
-    /** Legt ein einzelnes Foto nach demselben Copy-before-delete-Vertrag in den Papierkorb. */
-    TrashResult movePhotoToTrash(UUID albumId, UUID photoId);
+    /**
+     * Hält das Entfernen eines Fotos dauerhaft fest, bevor das Album ohne das Foto gespeichert wird
+     * (Journal nach ADR-003). Stürzt die Anwendung vor dem Papierkorb-Commit ab, schließt der
+     * Wiederanlauf das Verschieben ab, wenn das Foto nicht mehr im gespeicherten Album steht, und
+     * verwirft das Journal sonst. Ein Fehler hier lässt Album und Dateien unverändert.
+     */
+    void recordPhotoRemoval(UUID albumId, Photo photo);
+
+    /**
+     * Legt ein einzelnes Foto nach demselben Copy-before-delete-Vertrag in den Papierkorb.
+     * Das Foto wird übergeben, weil es zu diesem Zeitpunkt bereits nicht mehr im gespeicherten
+     * Album steht; der Papierkorb braucht seine Metadaten für die Wiederherstellung.
+     */
+    TrashResult movePhotoToTrash(UUID albumId, Photo photo);
 
     default PhotoPage loadPage(UUID albumId, int offset, int limit) {
         return loadPage(albumId, offset, limit, SortOrder.NEWEST_FIRST);

@@ -19,7 +19,8 @@ Die Diagramme beschreiben den Zielentwurf. Die Java-Verträge liegen in `applica
 | PhotoStorage.moveToTrash(albumId) | Vertrag nach ADR-003: vor Commit alle Originale erhalten; nach Commit `TrashResult(cleanupPending)` zurückgeben |
 | PhotoStorage.loadPage(albumId, offset, limit) | sortierte PhotoPage ohne Originalbilddaten. PhotoPageRequest prüft Offset ab 0 und Limit von 0 bis 100. Ungültige Werte führen zu ValidationError. Bei Limit 0 ist die Seite leer, hasMore zeigt weitere Fotos ab dem Offset an. |
 | PhotoStorage.readPreview(albumId, previewRef) | liest die appverwaltete Vorschau für die UI |
-| PhotoStorage.movePhotoToTrash(albumId, photoId) | Papierkorb-Commit und Bereinigungsstatus für ein einzelnes Foto |
+| PhotoStorage.recordPhotoRemoval(albumId, photo) | schreibt vor dem Speichern des Albums dauerhaft ein Journal der Fotoentfernung (ADR-003); der Wiederanlauf schließt die Verschiebung ab oder verwirft das Journal. Fehler als StorageError, Album und Dateien bleiben unverändert (#22). |
+| PhotoStorage.movePhotoToTrash(albumId, photo) | Papierkorb-Commit und Bereinigungsstatus für ein einzelnes Foto. Das entfernte Foto wird übergeben, weil es nach dem Speichern nicht mehr im Album steht (#22). |
 | TrashStorage | listet Papierkorbeinträge, liefert Fotometadaten und definiert Kopieren für die Wiederherstellung sowie endgültiges Löschen |
 | ImageFactsInspector.inspect(staged) | technische Fakten des unveränderlichen Snapshots liefern (`ImageFacts(sizeBytes, detectedFormat)`); bei Lesefehler technischer Fehler |
 | ImageHasher.sha256(staged) | SHA-256 gestreamt auf genau demselben Snapshot wie ImageFactsInspector/store |

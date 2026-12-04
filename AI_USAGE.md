@@ -75,6 +75,104 @@ Dieses Protokoll hält fest, wie KI bei der Projektarbeit eingesetzt wurde und w
   ein fehlgeschlagener Papierkorb-Commit stellt den gespeicherten aktiven Zustand wieder her.
 - **Überprüfung und Reviewstand** `mvnw clean verify` lokal ausgeführt; Teamreview ausstehend.
 
+## Issue #22 – Lokale Datenhaltung, Teil 1 (FileAlbumRepository)
+
+- **Aufgabe/Ziel** `AlbumRepository` im Dateisystem umsetzen: JSON je Album, atomares Schreiben,
+  Album- und Namenssperren, Fehlerbehandlung, Dokumentation des Formats.
+  [Arbeitsauftrag und Scope](docs/ai/prompts/22-file-album-repository.md).
+- **Werkzeug und Modell** Claude Code (Claude Opus 5.5) in VS Code.
+- **Ergebnis und betroffene Dateien** `FileAlbumRepository`, `AlbumDocument`, `FileLocks` in
+  `infrastructure`; `FileAlbumRepositoryTest` mit `@TempDir`; Jackson in `pom.xml`; ADR-005;
+  Speicherformat in ARCHITECTURE.md Abschnitt 7; README, TESTING, CHANGELOG, ADR-002.
+- **Übernommene oder verworfene Vorschläge mit Begründung**
+  - Issue in mehrere PRs aufgeteilt, weil alle Persistenz-Ports in einem PR nicht sinnvoll
+    reviewbar wären (AGENTS.md: kleine, fokussierte Änderungen).
+  - Jackson statt Gson oder eigenem Parser (ADR-005).
+  - Versionsprüfung in `save` aus dem Issue bewusst nicht umgesetzt: SCHNITTSTELLEN.md und
+    ADR-003 ordnen sie ausschließlich `Album` zu.
+  - Für die Fehlerinjektion aus ADR-003 gibt es einen paketinternen Konstruktor mit austauschbarem
+    Dateiaustausch; produktiv wird immer der atomare Austausch verwendet.
+  - Beschädigte Albumdateien brechen auch `findAll` mit `PersistenceError` ab, statt sie still zu
+    überspringen, damit keine Daten unbemerkt fehlen und die Namensprüfung vollständig bleibt.
+    Eine benutzerfreundlichere Behandlung (Album sperren, Rest anzeigen) ist im Team zu klären.
+  - Prozessübergreifende Sperren nicht automatisiert getestet (zweiter JVM-Prozess in der CI wäre
+    aufwendig und fehleranfällig); im Testkonzept vermerkt.
+- **Überprüfung und Reviewstand** `mvnw clean verify` lokal grün (45 Tests). Teamreview ausstehend.
+
+## Issue #22 – Lokale Datenhaltung, Teil 2 (Fotoimport)
+
+- **Aufgabe/Ziel** Importports im Dateisystem umsetzen: Snapshot, Formaterkennung, SHA-256,
+  Ablage mit Vorschaubildern, Seitenabruf und Vorschauzugriff.
+  [Arbeitsauftrag und Scope](docs/ai/prompts/22-file-photo-storage.md).
+- **Werkzeug und Modell** Claude Code (Claude Opus 5.5) in VS Code.
+- **Ergebnis und betroffene Dateien** `StagingArea`, `FileImageFactsInspector`, `Sha256ImageHasher`,
+  `FilePhotoStorage` in `infrastructure`; `ImportSnapshotTest`, `FilePhotoStorageTest`,
+  `PhotoImportAcceptanceTest`, `TestImages`; ADR-002, ARCHITECTURE.md Abschnitt 7, README,
+  TESTING, CHANGELOG.
+- **Übernommene oder verworfene Vorschläge mit Begründung**
+  - Originale unter `data/photos/` statt im Albumverzeichnis (ADR-002 angepasst), weil
+    `store(staged)` keine Album-ID erhält. Verworfen: den Port aus #20/#21 erneut ändern.
+  - Aufnahmedatum = Importzeitpunkt; deckt sich mit AK-05.3. Verworfen: EXIF auslesen
+    (zusätzliche Bibliothek, Sortierdatum laut OFFENE_ENTSCHEIDUNGEN.md noch offen).
+  - Keine SVG-Vorschau; verworfen: Zusatzbibliothek zum SVG-Rendern ohne Teamentscheidung.
+  - Sortierung in `loadPage` über `Album.sort` auf einer Arbeitskopie, damit die Regel in der
+    Domäne bleibt und nicht in der Infrastruktur dupliziert wird.
+  - Papierkorbmethoden melden vorerst `StorageError`; dadurch setzen die Services den Zustand
+    zurück, und es wird nichts gelöscht, bis Teil 3 vorliegt.
+  - Testbilder werden im Test erzeugt statt als Binärdateien eingecheckt.
+- **Überprüfung und Reviewstand** `mvnw clean verify` lokal grün (68 Tests). Teamreview ausstehend.
+
+## Issue #22 – Lokale Datenhaltung, Teil 3 (Papierkorb und Wiederanlauf)
+
+- **Aufgabe/Ziel** Papierkorb im Dateisystem nach ADR-003: Verschieben mit Copy-before-delete,
+  Auflisten, Zurückkopieren, endgültiges Löschen und Wiederanlauf nach Absturz.
+  [Arbeitsauftrag und Scope](docs/ai/prompts/22-file-trash-storage.md).
+- **Werkzeug und Modell** Claude Code (Claude Opus 5.5) in VS Code.
+- **Ergebnis und betroffene Dateien** `FileTrashStorage`, `TrashManifest`, `DataFiles`, `JsonSupport`
+  in `infrastructure`; Port `PhotoStorage.movePhotoToTrash` und `PhotoApplicationService`;
+  `FileTrashStorageTest`, `TrashServiceIntegrationTest`, `AppFixture`; ARCHITECTURE.md, ADR-003,
+  SCHNITTSTELLEN.md, README, TESTING, CHANGELOG.
+- **Übernommene oder verworfene Vorschläge mit Begründung**
+  - Port-Korrektur: `movePhotoToTrash(albumId, photo)` statt `photoId`, weil das Foto nach dem
+    Speichern nicht mehr im Album steht und sonst nicht wiederherstellbar wäre. Verworfen: die
+    Reihenfolge in `removePhoto` umzudrehen, da ADR-003 „zuerst Status speichern“ festlegt.
+  - Das Eintragsverzeichnis ohne Manifest dient als Journal; das atomar geschriebene Manifest ist
+    der Commit. Verworfen: eine separate Journaldatei, weil sie für den Wiederanlauf keine
+    zusätzliche Information liefert.
+  - Byteweiser Vergleich jeder Kopie vor dem Commit und Prüfung des freien Speichers (ADR-003).
+  - Dateien, die ein aktives Album referenziert, werden nie gelöscht, auch nicht beim Wiederanlauf.
+  - Die Aufbewahrungsdauer wird von außen übergeben, damit die 30-Tage-Regel nicht in der
+    Infrastruktur festgeschrieben ist.
+  - Nicht umgesetzt: Anwendungslogik für UC-08 (`ManageTrashUseCase`), weil sie zur
+    Anwendungsschicht gehört und nicht zu diesem Infrastruktur-Issue.
+  - Gemeinsame Hilfen (`DataFiles`, `JsonSupport`) als eigener, verhaltensneutraler Refactoring-Commit.
+- **Überprüfung und Reviewstand** `mvnw clean verify` lokal grün (84 Tests). Teamreview ausstehend.
+
+## Issue #22 – Überarbeitung nach Review (PR #27)
+
+- **Aufgabe/Ziel** Die fünf Review-Kommentare zu PR #27 beheben: endgültiges Löschen eines Albums,
+  Absturz beim Entfernen eines Fotos, fehlende Kopien beim Zurückkopieren, Lesefehler und
+  beschädigte SVGs.
+- **Werkzeug und Modell** Claude Code (Claude Opus 5.5) in VS Code.
+- **Ergebnis und betroffene Dateien** `FileTrashStorage`, `PhotoRemovalJournal` (neu),
+  `FileAlbumRepository`, `FileImageFactsInspector`, `FilePhotoStorage`; Port
+  `PhotoStorage.recordPhotoRemoval` und `PhotoApplicationService.removePhoto`; Tests in
+  `FileTrashStorageTest`, `FileAlbumRepositoryTest`, `ImportSnapshotTest`,
+  `PhotoImportAcceptanceTest`, `PhotoApplicationServiceTest`; ARCHITECTURE.md, ADR-003,
+  SCHNITTSTELLEN.md, CHANGELOG.
+- **Übernommene oder verworfene Vorschläge mit Begründung**
+  - Alle fünf Kommentare wurden am Code nachvollzogen und übernommen, jeweils als eigener
+    `fix`-Commit mit Test, der mit dem alten Code fehlschlägt.
+  - Journal je Foto als eigene Datei außerhalb von `trash/`, damit der Wiederanlauf es nicht als
+    unvollständigen Eintrag verwirft. Verworfen: das Album erst nach dem Papierkorb-Commit zu
+    speichern, weil ADR-003 „zuerst Status speichern“ festlegt.
+  - SVG-Prüfung mit dem SAX-Parser des JDK statt einer SVG-Bibliothek: keine neue Abhängigkeit,
+    streamend auch bei 50 MB, externe Entitäten und DTDs abgeschaltet.
+  - Lesefehler-Tests simulieren „vorhanden, aber nicht lesbar“ mit einer Datei an Stelle eines
+    Verzeichnisses bzw. einem Verzeichnis an Stelle einer Datei, weil Dateirechte unter Windows anders
+    funktionieren als unter Linux und macOS.
+- **Überprüfung und Reviewstand** `mvnw clean verify` lokal grün (97 Tests). Erneutes Review ausstehend.
+
 ## Vorlage für künftige Einträge
 
 - **Issue oder PR** …
