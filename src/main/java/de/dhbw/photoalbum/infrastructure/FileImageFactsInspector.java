@@ -22,7 +22,9 @@ import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.parsers.SAXParser;
 import javax.xml.parsers.SAXParserFactory;
 import org.xml.sax.Attributes;
+import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
+import org.xml.sax.XMLReader;
 import org.xml.sax.helpers.DefaultHandler;
 
 /**
@@ -30,7 +32,8 @@ import org.xml.sax.helpers.DefaultHandler;
  * JPEG und PNG werden an ihrer Signatur erkannt und müssen einen lesbaren Bildkopf haben.
  * SVG muss wohlgeformtes XML mit dem Wurzelelement {@code svg} sein; geprüft wird mit einem
  * SAX-Parser ohne externe Entitäten und ohne Nachladen von DTDs (kein XXE, kein Netzzugriff).
- * Das SVG wird dabei nur gelesen, nie gerendert. Unbekannte Inhalte liefern
+ * SVG-Vorschauen werden separat mit derselben sicheren XML-Parser-Konfiguration gerendert.
+ * Unbekannte Inhalte liefern
  * kein Format; die Entscheidung trifft {@link de.dhbw.photoalbum.domain.ImportPolicy}.
  */
 public final class FileImageFactsInspector implements ImageFactsInspector {
@@ -112,21 +115,26 @@ public final class FileImageFactsInspector implements ImageFactsInspector {
 
     /** Liest die ganze Datei als XML; nur ein vollständig wohlgeformtes Dokument mit Wurzel svg zählt. */
     private static boolean isWellFormedSvg(Path file) throws IOException {
-        SAXParser parser;
-        try {
-            parser = secureParserFactory().newSAXParser();
-            parser.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-            parser.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
-        } catch (ParserConfigurationException | SAXException e) {
-            throw new IOException("XML-Parser nicht verfügbar", e);
-        }
+        XMLReader parser = secureXmlReader();
         RootElement root = new RootElement();
+        parser.setContentHandler(root);
         try (InputStream in = Files.newInputStream(file)) {
-            parser.parse(in, root);
+            parser.parse(new InputSource(in));
         } catch (SAXException | CharConversionException e) {
             return false;
         }
         return "svg".equals(root.name);
+    }
+
+    static XMLReader secureXmlReader() throws IOException {
+        try {
+            SAXParser parser = secureParserFactory().newSAXParser();
+            parser.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            parser.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+            return parser.getXMLReader();
+        } catch (ParserConfigurationException | SAXException e) {
+            throw new IOException("XML-Parser nicht verfügbar", e);
+        }
     }
 
     private static SAXParserFactory secureParserFactory() throws ParserConfigurationException, SAXException {

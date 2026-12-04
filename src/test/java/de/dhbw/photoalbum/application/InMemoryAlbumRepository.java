@@ -17,6 +17,8 @@ final class InMemoryAlbumRepository implements AlbumRepository {
     private final Object albumNameLock = new Object();
     private final ThreadLocal<Boolean> nameLockHeld = ThreadLocal.withInitial(() -> false);
     boolean failNextSave;
+    /** Lässt den n-ten folgenden Speichervorgang scheitern (1 = nächster), 0 = aus. */
+    int failSaveAfter;
     boolean requireNameLockForWrites;
 
     @Override
@@ -67,6 +69,9 @@ final class InMemoryAlbumRepository implements AlbumRepository {
     @Override
     public synchronized void save(Album album) {
         requireNameLockWhenConfigured();
+        if (failSaveAfter > 0 && --failSaveAfter == 0) {
+            failNextSave = true;
+        }
         if (failNextSave) {
             failNextSave = false;
             throw new PersistenceError("Speichern fehlgeschlagen.");

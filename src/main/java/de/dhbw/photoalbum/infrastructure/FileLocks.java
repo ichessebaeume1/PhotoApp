@@ -20,14 +20,14 @@ final class FileLocks {
     private static final System.Logger LOG = System.getLogger(FileLocks.class.getName());
 
     private final Path lockDirectory;
-    private final ConcurrentHashMap<String, ReentrantLock> localLocks = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Path, ReentrantLock> LOCAL_LOCKS = new ConcurrentHashMap<>();
 
     FileLocks(Path lockDirectory) {
-        this.lockDirectory = lockDirectory;
+        this.lockDirectory = lockDirectory.toAbsolutePath().normalize();
     }
 
     <T> T withLock(String name, Supplier<T> operation) {
-        ReentrantLock localLock = localLocks.computeIfAbsent(name, ignored -> new ReentrantLock());
+        ReentrantLock localLock = LOCAL_LOCKS.computeIfAbsent(lockDirectory.resolve(name), ignored -> new ReentrantLock());
         localLock.lock();
         FileChannel channel = null;
         try {

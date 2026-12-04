@@ -53,6 +53,19 @@ class PhotoApplicationServiceTest {
     }
 
     @Test
+    void photoDescriptionIsReturnedForDisplayAndCanBeUpdated() {
+        PhotoView added = service.addPhoto(new AddPhotoCommand(
+                albumId, new SourceRef(URI.create("file:///source.png")), "Titel", "Erste Beschreibung"));
+        assertEquals("Erste Beschreibung", added.description());
+
+        PhotoView updated = service.editPhotoMetadata(
+                albumId, added.id(), "Titel", "Neue Beschreibung", albums.findById(albumId).version());
+
+        assertEquals("Neue Beschreibung", updated.description());
+        assertEquals("Neue Beschreibung", albums.findById(albumId).photos().get(0).description());
+    }
+
+    @Test
     void duplicateIsRejectedBeforeStorageAndLeavesAlbumUnchanged() {
         Photo existing = new Photo(new UUID(0, 77), photos.hash, "stored/existing",
                 Instant.EPOCH, "Vorhanden", null);
@@ -131,6 +144,50 @@ class PhotoApplicationServiceTest {
                 () -> service.editPhotoMetadata(albumId, existing.id(), "Neu", null, 1));
         assertEquals("Alt", albums.findById(albumId).photos().get(0).title());
         assertEquals(2, albums.findById(albumId).version());
+    }
+
+    /** AK-08.3 und AK-08.5: Titel mit 100 Zeichen gültig, 101 Zeichen abgelehnt ohne Änderung. */
+    @Test
+    void photoTitleBoundariesWhenEditingMetadata() {
+        Photo existing = new Photo(new UUID(0, 92), "4".repeat(64), "stored/4", Instant.EPOCH, "Alt", null);
+        albums.save(new Album(albumId, "Album", null, 0, null, List.of(existing)));
+
+        assertThrows(ValidationError.class,
+                () -> service.editPhotoMetadata(albumId, existing.id(), "t".repeat(101), null, 0));
+        assertEquals("Alt", albums.findById(albumId).photos().get(0).title());
+        assertEquals(0, albums.findById(albumId).version());
+
+        PhotoView edited = service.editPhotoMetadata(albumId, existing.id(), "t".repeat(100), "d".repeat(500), 0);
+        assertEquals(100, edited.title().length());
+        assertEquals(1, albums.findById(albumId).version());
+    }
+
+    /** AK-03.1: In ein gelöschtes Album wird nichts importiert, es entsteht kein Snapshot. */
+    @Test
+    void importIntoDeletedAlbumIsRejectedBeforeStaging() {
+        Album album = albums.findById(albumId);
+        album.markAsDeleted(Instant.EPOCH, 0);
+        albums.save(album);
+
+        assertThrows(de.dhbw.photoalbum.application.error.AlbumNotFound.class,
+                () -> service.addPhoto(command("Foto")));
+
+        assertEquals(0, photos.stageCount);
+        assertEquals(0, albums.findById(albumId).photoCount());
+    }
+
+    /** Veraltete Bestätigung beim Entfernen: Foto bleibt, nichts wandert in den Papierkorb. */
+    @Test
+    void staleRemovalKeepsThePhotoAndDoesNotTouchTheTrash() {
+        Photo existing = new Photo(new UUID(0, 93), "5".repeat(64), "stored/5", Instant.EPOCH, "Bleibt", null);
+        albums.save(new Album(albumId, "Album", null, 4, null, List.of(existing)));
+
+        assertThrows(de.dhbw.photoalbum.domain.VersionConflict.class,
+                () -> service.removePhoto(albumId, existing.id(), 3));
+
+        assertEquals(List.of(existing), albums.findById(albumId).photos());
+        assertEquals(4, albums.findById(albumId).version());
+        assertEquals(0, photos.movePhotoCount);
     }
 
     private AddPhotoCommand command(String title) {

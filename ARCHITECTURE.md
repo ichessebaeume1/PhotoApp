@@ -3,7 +3,7 @@ Status: Entwurf für Teamreview · Grundlage: [Anforderungen](REQUIREMENTS.md) u
 Die Diagramme beschreiben die Abläufe und Komponenten des Zielentwurfs.
 
 ## 1. Rahmen und Schichten
-Verbindlich aus euren Angaben: **10.000 Fotos pro Album**, 50 MB je Datei, Albumname 1–50
+Verbindlich aus euren Angaben: **100 Fotos pro Album**, 50 MB je Datei, Albumname 1–50
 Zeichen und nicht nur Leerzeichen, SHA-256-Duplikatprüfung innerhalb eines Albums.
 JPG, JPEG, PNG und SVG sind als Teamannahme festgehalten (A-09). Textgrenzen stehen in GR-04 und GR-05.
 
@@ -27,7 +27,7 @@ Composition Root außerhalb der fachlichen UI. Siehe [ADR-001](docs/adr/ADR-001-
 | ImageHasher | SHA-256 des validierten Snapshots; Adapter Sha256ImageHasher |
 | PhotoController | UI-Aufrufe und Darstellung, kurze Fehlermeldungen; keine Geschäftsregeln |
 
-Album prüft die 10.000-Grenze und Hash-Eindeutigkeit selbst in `checkCanAdd`/`addPhoto`.
+Album prüft die 100-Grenze und Hash-Eindeutigkeit selbst in `checkCanAdd`/`addPhoto`.
 Album erhöht seine Version bei jeder erfolgreichen Zustandsänderung, einschließlich
 Hinzufügen, Entfernen, Umbenennen, enthaltenen Fotometadaten sowie Löschen und Wiederherstellen.
 Album prüft den Namen im Konstruktor und in `rename`. Die geplante Metadatenbearbeitung
@@ -82,14 +82,17 @@ Der Agent „Fotos aufräumen“ hat maximal vier Tools mit Freigabeprüfung im 
 nicht nur im Prompt: [KI-Entwurf/Tool-Liste](docs/design/KI.md), [ADR-004](docs/adr/ADR-004-ki.md).
 
 ## 6. Stand und offene Entscheidungen
-Vorhanden sind die Swing-Platzhalteroberfläche, die fachlichen Album-/Fotoregeln und die
+Vorhanden sind die Swing-Benutzeroberfläche, die fachlichen Album-/Fotoregeln und die
 Anwendungsservices für Albumverwaltung, Fotoimport, Vorschauen, Metadaten, Entfernen und
-Albumlöschung (#21). Services arbeiten ausschließlich gegen die Verträge für Use Cases, Ports
-und fachliche Fehler (#20). `FileAlbumRepository` speichert Alben im Dateisystem (#22, siehe
-Abschnitt 7), Fotoimport, Ablage, Vorschauen, Papierkorb und Wiederanlauf übernehmen die
-Dateisystem-Adapter aus #22. Die Anwendungslogik für UC-08 (`ManageTrashUseCase`: Wiederherstellungsregeln
-nach GR-08, automatische Bereinigung nach A-10) ist noch nicht umgesetzt. Die noch zu
-bestätigenden Annahmen und offenen Entwurfsfragen stehen unter
+Albumlöschung (#21). Die UI ruft ausschließlich Use-Case-Verträge auf und erhält die
+Fehler als verständliche Dialogmeldungen. Services arbeiten ausschließlich gegen die
+Verträge für Use Cases, Ports und fachliche Fehler (#20). `FileAlbumRepository` speichert
+Alben im Dateisystem (#22, siehe Abschnitt 7), Fotoimport, Ablage, Vorschauen, Papierkorb
+und Wiederanlauf übernehmen die Dateisystem-Adapter aus #22. Die Hauptklasse verdrahtet
+Adapter und Services und startet den Papierkorb-Wiederanlauf vor der Oberfläche (#23).
+Die Anwendungslogik für UC-08 (`ManageTrashUseCase`: Wiederherstellungsregeln nach GR-08,
+automatische Bereinigung nach A-10) ist noch nicht umgesetzt. Die noch zu bestätigenden
+Annahmen und offenen Entwurfsfragen stehen unter
 [Offene Entscheidungen](docs/design/OFFENE_ENTSCHEIDUNGEN.md). Das Teamreview steht aus.
 
 ## 7. Speicherformat der Albummetadaten
@@ -158,8 +161,9 @@ Importports um und teilen sich eine `StagingArea`, damit Prüfung, Hash und Abla
   geschrieben. Scheitert die Vorschau, wird auch das Original entfernt (keine halbe Ablage).
   Große Bilder werden für die Vorschau mit Subsampling gelesen.
 - **Aufnahmedatum:** Importzeitpunkt. Das entspricht A-05/AK-05.3 („zuletzt importierte zuerst“).
-- **SVG:** wird unverändert gespeichert, erhält aber keine Vorschau (`previewRef = null`), weil
-  Java SVG nicht ohne Zusatzbibliothek rendern kann. Die UI zeigt dafür einen Platzhalter.
+- **SVG:** wird unverändert gespeichert. Apache Batik rendert zusätzlich eine PNG-Vorschau
+  mit einer auf 320 px begrenzten Kante. Rendering und Validierung verwenden einen sicheren
+  XML-Parser; externe Ressourcen und Skripte sind deaktiviert.
 - **Seiten und Vorschauen:** `loadPage` sortiert über `Album.sort` in einer nicht gespeicherten
   Arbeitskopie (Regel bleibt in der Domäne) und schneidet die Seite aus. `readPreview` liefert nur
   Vorschauen, die laut `album.json` zum angefragten Album gehören.
@@ -200,3 +204,11 @@ Wiederanlauf das Album nicht erneut in den Papierkorb legt.
 Dateien, die ein aktives Album referenziert, werden nie gelöscht. Die Aufbewahrungsdauer
 (30 Tage, GR-07) wird beim Erzeugen übergeben und als `expiresAt` gespeichert.
 
+
+## Gemeinsam genutzte Fotos (CR-1)
+
+Albumzuordnungen verweisen über dieselbe Foto-ID auf ein Original und seine Vorschau.
+Gemeinsame Metadaten liegen atomar in `shared-photos/<photoId>.json`; beim Lesen eines
+Albums werden sie anhand von ID, Hash und Referenzen zugeordnet. Album- und Papierkorboperationen
+mit Fotodaten verwenden eine gemeinsame Prozess- und Dateisperre. Papierkorbeinträge geteilter
+Fotos schützen die bestehenden Dateien bis zum letzten Verweis. Siehe [ADR-006](docs/adr/ADR-006-geteilte-fotos.md).

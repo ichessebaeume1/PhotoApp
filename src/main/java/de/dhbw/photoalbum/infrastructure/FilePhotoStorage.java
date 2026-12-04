@@ -18,6 +18,8 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -30,11 +32,16 @@ import javax.imageio.ImageIO;
 import javax.imageio.ImageReadParam;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
+import org.apache.batik.transcoder.SVGAbstractTranscoder;
+import org.apache.batik.transcoder.TranscoderException;
+import org.apache.batik.transcoder.TranscoderInput;
+import org.apache.batik.transcoder.TranscoderOutput;
+import org.apache.batik.transcoder.image.PNGTranscoder;
 
 /**
  * Legt Originale unverändert unter {@code <daten>/photos/<fotoId>} und Vorschauen als PNG unter
  * {@code <daten>/previews/<fotoId>.png} ab. Referenzen sind relativ zum Datenverzeichnis.
- * Für SVG wird keine Vorschau erzeugt, weil Java SVG nicht ohne Zusatzbibliothek rendern kann.
+ * SVG-Originale werden unverändert gespeichert und für die Vorschau sicher nach PNG gerendert.
  * Papierkorb-Verschiebungen delegiert der Adapter an {@link FileTrashStorage}.
  */
 public final class FilePhotoStorage implements PhotoStorage {
@@ -74,9 +81,16 @@ public final class FilePhotoStorage implements PhotoStorage {
         try {
             DataFiles.writeAtomically(original, target -> Files.copy(snapshot, target, StandardCopyOption.REPLACE_EXISTING));
             String format = FileImageFactsInspector.detectFormat(original);
-            if (FileImageFactsInspector.JPEG.equals(format) || FileImageFactsInspector.PNG.equals(format)) {
+            if (FileImageFactsInspector.JPEG.equals(format) || FileImageFactsInspector.PNG.equals(format)
+                    || FileImageFactsInspector.SVG.equals(format)) {
                 previewRef = "previews/" + photoId + ".png";
-                DataFiles.writeAtomically(dataDirectory.resolve(previewRef), target -> writePreview(original, target));
+                DataFiles.writeAtomically(dataDirectory.resolve(previewRef), target -> {
+                    if (FileImageFactsInspector.SVG.equals(format)) {
+                        writeSvgPreview(original, target);
+                    } else {
+                        writePreview(original, target);
+                    }
+                });
             }
             complete = true;
             return new StoredPhoto(photoId, storageRef, previewRef, clock.instant());
@@ -136,17 +150,27 @@ public final class FilePhotoStorage implements PhotoStorage {
         Album workingCopy = albums.findById(albumId);
         workingCopy.sort(order);
         List<Photo> sorted = workingCopy.photos();
+        if (request.tag() != null) {
+            sorted = sorted.stream().filter(photo -> photo.hasTag(request.tag())).toList();
+        }
         int from = Math.min(request.offset(), sorted.size());
         int to = Math.min(from + request.limit(), sorted.size());
         List<PhotoView> views = sorted.subList(from, to).stream()
-                .map(photo -> new PhotoView(photo.id(), photo.title(), photo.previewRef()))
+                .map(photo -> new PhotoView(
+                    photo.id(), photo.title(), photo.description(), photo.previewRef(), photo.tags()
+                ))
                 .toList();
-        return new PhotoPage(views, request.offset(), to < sorted.size());
+        return new PhotoPage(views, request.offset(), to < sorted.size(), sorted.size());
     }
 
     @Override
     public byte[] readPreview(UUID albumId, String previewRef) {
-        boolean belongsToAlbum = albums.findById(albumId).photos().stream()
+        return readPreview(albums.findById(albumId), previewRef);
+    }
+
+    @Override
+    public byte[] readPreview(Album album, String previewRef) {
+        boolean belongsToAlbum = album.photos().stream()
                 .anyMatch(photo -> Objects.equals(previewRef, photo.previewRef()));
         if (!belongsToAlbum) {
             throw new PhotoNotFound("Die Vorschau wurde in diesem Album nicht gefunden.");
@@ -175,6 +199,23 @@ public final class FilePhotoStorage implements PhotoStorage {
         }
         if (!ImageIO.write(preview, "png", target.toFile())) {
             throw new IOException("Kein PNG-Writer verfügbar");
+        }
+    }
+
+    private static void writeSvgPreview(Path original, Path target) throws IOException {
+        PNGTranscoder transcoder = new PNGTranscoder();
+        transcoder.addTranscodingHint(SVGAbstractTranscoder.KEY_MAX_WIDTH, (float) PREVIEW_SIZE);
+        transcoder.addTranscodingHint(SVGAbstractTranscoder.KEY_MAX_HEIGHT, (float) PREVIEW_SIZE);
+        transcoder.addTranscodingHint(SVGAbstractTranscoder.KEY_ALLOW_EXTERNAL_RESOURCES, Boolean.FALSE);
+        transcoder.addTranscodingHint(SVGAbstractTranscoder.KEY_EXECUTE_ONLOAD, Boolean.FALSE);
+        transcoder.addTranscodingHint(SVGAbstractTranscoder.KEY_ALLOWED_SCRIPT_TYPES, "");
+        try (InputStream input = Files.newInputStream(original);
+             OutputStream output = Files.newOutputStream(target)) {
+            TranscoderInput transcoderInput = new TranscoderInput(input);
+            transcoderInput.setXMLReader(FileImageFactsInspector.secureXmlReader());
+            transcoder.transcode(transcoderInput, new TranscoderOutput(output));
+        } catch (TranscoderException e) {
+            throw new IOException("SVG-Vorschau konnte nicht gerendert werden.", e);
         }
     }
 

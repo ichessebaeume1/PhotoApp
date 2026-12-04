@@ -21,9 +21,26 @@ cd PhotoApp
 Der JaCoCo-Bericht liegt unter `target/site/jacoco/index.html`. In der IDE lässt sich die `pom.xml` als Maven-Projekt mit Java 21 öffnen.
 
 ## Implementierungsstand
-vom 03.12.2026
+vom 04.12.2026
 
-Beim Start öffnet sich die Swing-Platzhalteroberfläche. In Umgebungen ohne grafische Oberfläche gibt die Anwendung eine Meldung aus. `Album` und `Photo` erzwingen die fachlichen Regeln; das Album versioniert erfolgreiche Zustandsänderungen. Die Anwendungsservices implementieren Albumverwaltung, Fotoimport, Vorschauzugriff, Metadatenänderungen sowie das Entfernen und Löschen über die Ports. `FileAlbumRepository` speichert Alben als JSON im lokalen Dateisystem; Fotos werden mit Formaterkennung, SHA-256 und Vorschaubildern unverändert abgelegt ([Speicherformat](ARCHITECTURE.md#7-speicherformat-der-albummetadaten)). Der Papierkorb im Dateisystem kopiert vor dem Löschen, prüft die Kopien und setzt nach einem Absturz beim Start fort. Noch nicht implementiert sind die Anwendungslogik für die Wiederherstellung aus dem Papierkorb (UC-08) und die Verdrahtung mit der Oberfläche.
+Beim Start öffnet sich die Swing-Benutzeroberfläche. Die Anwendung speichert Daten unter
+`~/.photo-album` und führt Snapshot-Bereinigung sowie Papierkorb-Wiederanlauf vor der
+Freigabe der Oberfläche aus. In Umgebungen ohne grafische Oberfläche gibt die Anwendung eine
+Meldung aus.
+
+Über die Oberfläche können Alben erstellt, angezeigt, umbenannt, beschrieben und gelöscht
+werden. Fotos können einzeln oder mehrfach aus lokalen Dateien importiert, angezeigt,
+metadatenmäßig bearbeitet und entfernt werden. Fachliche Fehler werden als verständliche
+Dialogmeldungen dargestellt, ohne einen Stacktrace auszugeben.
+
+`Album` und `Photo` erzwingen die fachlichen Regeln; das Album versioniert erfolgreiche
+Zustandsänderungen. Die Anwendungsservices implementieren Albumverwaltung, Fotoimport,
+Vorschauzugriff, Metadatenänderungen sowie das Entfernen und Löschen über die Ports.
+`FileAlbumRepository` speichert Alben als JSON im lokalen Dateisystem; Fotos werden mit
+Formaterkennung, SHA-256 und Vorschaubildern unverändert abgelegt
+([Speicherformat](ARCHITECTURE.md#7-speicherformat-der-albummetadaten)). Der Papierkorb im
+Dateisystem kopiert vor dem Löschen, prüft die Kopien und setzt nach einem Absturz beim Start
+fort. Die Wiederherstellungsanwendungslogik für UC-08 ist noch nicht vollständig umgesetzt.
 
 
 Der Prüfungsumfang umfasst Windows, macOS und Linux. Auf diesen Plattformen führt die CI den Maven-Build mit Java 21 aus. Cloud, Web, Mobile und Videos liegen außerhalb des aktuellen Prüfungsumfangs.

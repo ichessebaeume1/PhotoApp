@@ -173,6 +173,54 @@ Dieses Protokoll hält fest, wie KI bei der Projektarbeit eingesetzt wurde und w
     funktionieren als unter Linux und macOS.
 - **Überprüfung und Reviewstand** `mvnw clean verify` lokal grün (97 Tests). Erneutes Review ausstehend.
 
+## Issue #23 – Benutzeroberfläche und Release-Verdrahtung
+
+- **Aufgabe/Ziel** Die Swing-Platzhalteroberfläche durch eine nutzbare Album- und
+  Fotoverwaltung ersetzen, die vorhandenen Use-Cases verdrahten und Projektdokumentation
+  aktualisieren. [Arbeitsauftrag mit Kontext](docs/ai/prompts/23-ui-release.md).
+- **Werkzeug und Modell** Copilot SDK in VS Code; genaue Modellvariante nicht ausgewiesen.
+- **Ergebnis** Swing-Oberfläche mit Album- und Fotoaktionen, verständlicher Fehleranzeige,
+  lokaler Datenverdrahtung sowie aktualisiertem README und Changelog.
+- **Übernommene oder verworfene Vorschläge** Die UI greift ausschließlich über Use-Case-
+  Schnittstellen auf die Anwendung zu. Direkte Dateisystemzugriffe und Geschäftslogik in der
+  Oberfläche wurden vermieden. Keine Commits, Tags oder GitHub-Aktionen ausgeführt.
+- **Überprüfung und Reviewstand** Lokaler Maven-Gesamtbuild wird geprüft; Teamreview steht aus.
+
+## PR #28 – UI-Review-Kommentare
+
+- **Aufgabe/Ziel** Fünf offene UI-Review-Kommentare zu blockierenden Aktionen, Sortierung und
+  seitenweisem Nachladen, SVG-Vorschauen und Mehrfachimport-Titeln bearbeiten.
+  [Arbeitsauftrag](docs/ai/prompts/28-ui-review.md).
+- **Werkzeug und Modell** Copilot SDK in VS Code; genaue Modellvariante nicht ausgewiesen.
+- **Ergebnis** Use-Case-Aufrufe und Vorschaulesen asynchron gemacht, Sortierauswahl ergänzt,
+  initial 100 und danach 50 Fotos beim Scrollen nachladen, SVGs sicher zu PNG-Vorschauen rendern
+  und den eingegebenen Titel bei Mehrfachimporten verwenden.
+- **Überprüfung und Reviewstand** Lokale Tests werden ausgeführt. Es wurden keine Commits,
+  Pushes oder Änderungen an GitHub-Review-Threads vorgenommen.
+
+## Issue #10 – Tests (Block 5)
+
+- **Aufgabe/Ziel** Testnachweise für Block 5: Unit- und Integrationstests mit Normal-, Fehler- und
+  Grenzfällen, Black-Box-Verfahren, Rückverfolgbarkeit, Coverage-Interpretation, Security-,
+  Performance- und Regressionstests, Usability-Protokoll und Eval-Set für die KI-Funktion.
+  [Arbeitsauftrag und Scope](docs/ai/prompts/10-tests.md).
+- **Werkzeug und Modell** Claude Code (Claude Opus 5.5) in VS Code.
+- **Ergebnis und betroffene Dateien** Neue Tests in `AlbumApplicationServiceTest`,
+  `PhotoApplicationServiceTest`, `FilePhotoStorageTest`; neue Testklassen `FileInputSecurityTest`,
+  `ImportBoundaryTest`, `PreviewLoadPerformanceTest`; Test-Stubs `InMemoryAlbumRepository`,
+  `StubPhotoStorage`. TESTING.md neu, `docs/testing/USABILITY.md`, `docs/ai/EVAL_SET.md`, CHANGELOG.
+- **Übernommene oder verworfene Vorschläge mit Begründung**
+  - Tests nur für fachliche Fälle; ungetestete `null`-Prüfungen und `IOException`-Pfade sind in
+    TESTING.md begründet statt mit Tests für die Coverage aufgefüllt.
+  - Die 50-MB-Grenze wird mit echten Dateien über alle Adapter geprüft, nicht nur in `ImportPolicy`.
+  - Performance-Befund: Bei 10.000 Fotos liest jeder Vorschauabruf die `album.json` zweimal
+    (hochgerechnet etwa 10 s für 100 Vorschauen). Nicht im Test-Issue behoben, weil es eine
+    Produktänderung ist; als eigenes Issue und Risiko vorgeschlagen.
+  - Usability-Test nur als Vorlage, weil die Oberfläche (#23) fehlt; keine erfundenen Ergebnisse.
+  - Eval-Set als Entwurf, weil die KI-Funktion nach ADR-004 nicht aktiviert ist.
+  - Offene Akzeptanzkriterien (UI, UC-08) sind in der Rückverfolgbarkeit als offen markiert.
+- **Überprüfung und Reviewstand** `mvnw clean verify` lokal grün (117 Tests nach dem Rebase auf die Review-Korrekturen zu #27). Teamreview ausstehend.
+
 ## Vorlage für künftige Einträge
 
 - **Issue oder PR** …
@@ -181,3 +229,9 @@ Dieses Protokoll hält fest, wie KI bei der Projektarbeit eingesetzt wurde und w
 - **Ergebnis und betroffene Dateien** …
 - **Übernommene oder verworfene Vorschläge mit Begründung** …
 - **Überprüfung und Reviewstand** …
+
+## Issue #11 – Change Request CR-1
+- **Aufgabe/Ziel:** Auftrag auswerten, Impact Analysis vor Codeänderungen erstellen und CR-1 umsetzen.
+- **Werkzeug:** Codex. Übernommen wurden der zentrale Metadatensatz bei Wiederverwendung und Tests mit echten lokalen Dateien.
+- **Verworfener Ansatz:** Mehrfaches Überschreiben derselben Metadaten in einzelnen Albumdateien. Ein Teilausfall könnte widersprüchliche Ansichten erzeugen.
+- **Teamreview:** Kapazitätsentscheidung, Bestandsdaten und Wiederherstellung geteilter Fotos prüfen.

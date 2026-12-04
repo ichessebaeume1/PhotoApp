@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.dhbw.photoalbum.application.error.AlbumNotFound;
+import de.dhbw.photoalbum.application.error.PersistenceError;
 import de.dhbw.photoalbum.application.error.StorageError;
 import de.dhbw.photoalbum.application.service.AlbumApplicationService;
 import de.dhbw.photoalbum.domain.ValidationError;
@@ -93,6 +94,82 @@ class AlbumApplicationServiceTest {
         AlbumDetails persisted = service.getAlbum(created.summary().id());
         assertNull(albums.findById(persisted.summary().id()).deletedAt());
         assertEquals(2, persisted.summary().version());
+    }
+
+    /** AK-06.3, A-08: kleinster freier Zusatz; andere Alben bleiben unverändert. */
+    @Test
+    void renameToAnOccupiedNameUsesTheSmallestFreeSuffix() {
+        AlbumDetails taken = service.createAlbum("Urlaub", null);
+        AlbumDetails other = service.createAlbum("Familie", null);
+
+        AlbumDetails renamed = service.renameAlbum(other.summary().id(), "Urlaub", other.summary().version());
+
+        assertEquals("Urlaub1", renamed.summary().name());
+        assertEquals("Urlaub", service.getAlbum(taken.summary().id()).summary().name());
+        assertEquals(0, service.getAlbum(taken.summary().id()).summary().version());
+    }
+
+    /** A-08 Grenzfall: belegter Name mit 50 Zeichen lässt keinen Platz für einen Zusatz. */
+    @Test
+    void occupiedNameWithoutRoomForASuffixIsRejectedWithoutCreatingAnAlbum() {
+        String fiftyCharacters = "n".repeat(50);
+        service.createAlbum(fiftyCharacters, null);
+
+        assertThrows(ValidationError.class, () -> service.createAlbum(fiftyCharacters, null));
+
+        assertEquals(List.of(fiftyCharacters), service.listAlbums().stream().map(AlbumSummary::name).toList());
+    }
+
+    /** AK-06.2: ungültiger neuer Name lässt den gespeicherten Namen und die Version unverändert. */
+    @Test
+    void invalidNewNameKeepsTheStoredName() {
+        AlbumDetails created = service.createAlbum("Bleibt", null);
+        UUID id = created.summary().id();
+
+        assertThrows(ValidationError.class, () -> service.renameAlbum(id, "   ", 0));
+        assertThrows(ValidationError.class, () -> service.renameAlbum(id, "x".repeat(51), 0));
+
+        assertEquals(created.summary(), service.getAlbum(id).summary());
+    }
+
+    /** AK-04.3: Speicherfehler beim Anlegen lässt die Albumliste unverändert. */
+    @Test
+    void failedSaveWhileCreatingLeavesTheAlbumListUnchanged() {
+        service.createAlbum("Vorhanden", null);
+        albums.failNextSave = true;
+
+        assertThrows(PersistenceError.class, () -> service.createAlbum("Neu", null));
+
+        assertEquals(List.of("Vorhanden"), service.listAlbums().stream().map(AlbumSummary::name).toList());
+    }
+
+    /** AK-08.2 und AK-08.4: 501 Zeichen abgelehnt, leere Beschreibung erlaubt. */
+    @Test
+    void descriptionBoundariesAtServiceLevel() {
+        AlbumDetails created = service.createAlbum("Album", "Alt");
+        UUID id = created.summary().id();
+
+        assertThrows(ValidationError.class, () -> service.editAlbumDescription(id, "x".repeat(501), 0));
+        assertEquals("Alt", service.getAlbum(id).description());
+        assertEquals(0, service.getAlbum(id).summary().version());
+
+        assertEquals("", service.editAlbumDescription(id, "", 0).description());
+        assertEquals(1, service.getAlbum(id).summary().version());
+    }
+
+    /** ADR-003: Scheitert auch das Zurücksetzen, bleibt das Album gelöscht und beide Fehler sind sichtbar. */
+    @Test
+    void failedRollbackKeepsTheAlbumDeletedAndReportsBothErrors() {
+        AlbumDetails created = service.createAlbum("Album", null);
+        photos.failMoveToTrash = true;
+        albums.failSaveAfter = 2;
+
+        PersistenceError error = assertThrows(PersistenceError.class,
+                () -> service.confirmDeletion(created.summary().id(), created.summary().version()));
+
+        assertTrue(error.getSuppressed()[0] instanceof StorageError);
+        assertEquals(java.time.Instant.EPOCH, albums.findById(created.summary().id()).deletedAt());
+        assertEquals(List.of(), service.listAlbums());
     }
 
     @Test

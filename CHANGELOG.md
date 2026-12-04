@@ -3,6 +3,29 @@
 ## [Unreleased]
 
 ### Added
+- Fotos mit gemeinsamem Original und Metadaten mehreren Alben zuordnen, Tags bearbeiten
+  und Albumansichten nach Tag filtern. Der Papierkorb erhält wiederherstellbare
+  Zuordnungen. Neue Zuordnungen sind auf 100 Fotos pro Album begrenzt. (#11)
+- Swing-Benutzeroberfläche für Albumverwaltung und Fotoverwaltung; Main verdrahtet
+  Dateisystem-Adapter, Anwendungsservices und UI. Daten werden unter `~/.photo-album`
+  gespeichert und beim Start werden Staging-Reste sowie Papierkorb-Einträge wiederaufbereitet.
+  Fachliche und technische Fehler werden in Dialogen verständlich angezeigt. (#23)
+- SVG-Dateien erhalten beim Import eine begrenzte PNG-Vorschau; Batik-Rendering deaktiviert
+  Skripte und externe Ressourcen und verwendet den abgesicherten XML-Parser.
+- Tests für Block 5: Fehler- und Grenzfälle der Anwendungsservices, Security-Tests für
+  Dateieingaben, Grenzwerttests für 50 MB, Performance-Messung für NFA-01 und leeres Album
+  (AK-05.2). TESTING.md mit Black-Box-Verfahren, Rückverfolgbarkeit, Coverage-Interpretation,
+  Security, Performance und Regression neu geschrieben. Usability-Protokollvorlage
+  (`docs/testing/USABILITY.md`) und Eval-Set für die entworfene KI-Funktion
+  (`docs/ai/EVAL_SET.md`). (#10)
+
+### Fixed
+- Fotobeschreibungen werden in Fotoansichten mitgeliefert, angezeigt und beim Bearbeiten
+  wieder im Eingabefeld vorbelegt. Albumaktionen verwenden nach Änderungen die aktuelle
+  Albumversion, damit Umbenennen nicht sporadisch an einem veralteten Stand scheitert.
+- UI-Use-Cases und Vorschaulesen laufen asynchron; Fotos werden anfangs in 100er- und danach
+  in 50er-Seiten mit wählbarer Sortierung nachgeladen. Mehrfachimporte verwenden den eingegebenen
+  Titel für alle ausgewählten Fotos.
 - `FileAlbumRepository`: Alben werden als JSON im lokalen Dateisystem gespeichert, mit atomarem
   Schreiben, Album- und Namenssperren sowie Fehlerbehandlung für beschädigte Dateien. Speicherformat
   in ARCHITECTURE.md dokumentiert, Integrationstests mit `@TempDir`. (#22)
