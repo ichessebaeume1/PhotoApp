@@ -6,6 +6,7 @@ import de.dhbw.photoalbum.application.error.PersistenceError;
 import de.dhbw.photoalbum.application.port.AlbumRepository;
 import de.dhbw.photoalbum.domain.Album;
 import de.dhbw.photoalbum.domain.Photo;
+import de.dhbw.photoalbum.infrastructure.AlbumDocument.PhotoDocument;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -42,6 +43,7 @@ public final class FileAlbumRepository implements AlbumRepository {
     }
 
     private final Path albumsDirectory;
+    private final Path dataDirectory;
     private final Path sharedPhotosDirectory;
     private final FileLocks locks;
     private final FileMover mover;
@@ -54,6 +56,7 @@ public final class FileAlbumRepository implements AlbumRepository {
     /** Für Tests mit Fehlerinjektion beim Commit-Schritt. */
     FileAlbumRepository(Path dataDirectory, FileMover mover) {
         Objects.requireNonNull(dataDirectory, "Datenverzeichnis fehlt");
+        this.dataDirectory = dataDirectory.toAbsolutePath().normalize();
         this.albumsDirectory = dataDirectory.resolve("albums");
         this.sharedPhotosDirectory = dataDirectory.resolve("shared-photos");
         this.locks = new FileLocks(dataDirectory.resolve("locks"));
@@ -149,7 +152,8 @@ public final class FileAlbumRepository implements AlbumRepository {
         for (UUID id : allAlbumIds()) {
             Album album = findById(id);
             if (album.deletedAt() == null) {
-                Optional<Photo> found = album.photos().stream().filter(photo -> photo.hash().equals(hash)).findFirst();
+                Optional<Photo> found = album.photos().stream().filter(photo -> photo.hash().equals(hash))
+                        .filter(this::hasReadableFiles).findFirst();
                 if (found.isPresent()) {
                     return found;
                 }
@@ -162,7 +166,7 @@ public final class FileAlbumRepository implements AlbumRepository {
             for (Path file : entries) {
                 var document = JsonSupport.MAPPER.readValue(file.toFile(), AlbumDocument.PhotoDocument.class);
                 Photo shared = document.toPhoto();
-                if (shared.hash().equals(hash)) {
+                if (shared.hash().equals(hash) && hasReadableFiles(shared)) {
                     return Optional.of(shared);
                 }
             }
@@ -172,19 +176,30 @@ public final class FileAlbumRepository implements AlbumRepository {
         return Optional.empty();
     }
 
+    private boolean hasReadableFiles(Photo photo) {
+        return isReadableFile(photo.storageRef())
+                && (photo.previewRef() == null || isReadableFile(photo.previewRef()));
+    }
+
+    private boolean isReadableFile(String reference) {
+        Path path = DataFiles.resolveReference(dataDirectory, reference);
+        return Files.isRegularFile(path) && Files.isReadable(path);
+    }
+
     @Override
     public void sharePhoto(Photo photo) {
         if (!isSharedPhoto(photo.id())) {
-            writeSharedPhoto(photo);
+            writeSharedPhoto(photo, 0);
         }
     }
 
     @Override
     public boolean updateSharedPhoto(Photo photo) {
-        if (!isSharedPhoto(photo.id())) {
+        PhotoDocument current = findSharedDocument(photo);
+        if (current == null) {
             return false;
         }
-        writeSharedPhoto(photo);
+        writeSharedPhoto(photo, Math.incrementExact(current.revision()));
         return true;
     }
 
@@ -197,27 +212,37 @@ public final class FileAlbumRepository implements AlbumRepository {
     }
 
     Photo resolveSharedPhoto(Photo photo) {
+        PhotoDocument shared = findSharedDocument(photo);
+        return shared == null ? photo : shared.toPhoto();
+    }
+
+    private PhotoDocument resolveSharedDocument(PhotoDocument saved) {
+        PhotoDocument shared = findSharedDocument(saved.toPhoto());
+        return shared == null ? saved : shared;
+    }
+
+    private PhotoDocument findSharedDocument(Photo photo) {
         Path file = sharedPhotoFile(photo.id());
         try {
-            var document = JsonSupport.MAPPER.readValue(Files.readAllBytes(file), AlbumDocument.PhotoDocument.class);
+            var document = JsonSupport.MAPPER.readValue(Files.readAllBytes(file), PhotoDocument.class);
             Photo shared = document.toPhoto();
             if (!shared.id().equals(photo.id()) || !shared.hash().equals(photo.hash())
                     || !shared.storageRef().equals(photo.storageRef())
                     || !Objects.equals(shared.previewRef(), photo.previewRef())) {
                 throw new IOException("Gemeinsames Foto passt nicht zur Albumzuordnung");
             }
-            return shared;
+            return document;
         } catch (NoSuchFileException e) {
-            return photo;
+            return null;
         } catch (IOException | RuntimeException e) {
             throw corrupted(file, e);
         }
     }
 
-    private void writeSharedPhoto(Photo photo) {
+    private void writeSharedPhoto(Photo photo, long revision) {
         try {
             DataFiles.writeAtomically(sharedPhotoFile(photo.id()), path ->
-                    JsonSupport.MAPPER.writeValue(path.toFile(), AlbumDocument.PhotoDocument.from(photo)));
+                    JsonSupport.MAPPER.writeValue(path.toFile(), PhotoDocument.from(photo, revision)));
         } catch (IOException e) {
             throw new PersistenceError("Die gemeinsamen Fotodaten konnten nicht gespeichert werden.", e);
         }
@@ -234,7 +259,12 @@ public final class FileAlbumRepository implements AlbumRepository {
         Path target = directory.resolve(ALBUM_FILE);
         Path temporary = null;
         try {
-            byte[] json = JsonSupport.MAPPER.writeValueAsBytes(AlbumDocument.from(album));
+            boolean hasSharedPhotos = !Files.notExists(sharedPhotosDirectory);
+            List<PhotoDocument> documents = album.photos().stream().map(photo -> {
+                PhotoDocument shared = hasSharedPhotos ? findSharedDocument(photo) : null;
+                return shared == null ? PhotoDocument.from(photo) : shared;
+            }).toList();
+            byte[] json = JsonSupport.MAPPER.writeValueAsBytes(AlbumDocument.from(album, documents));
             Files.createDirectories(directory);
             temporary = Files.createTempFile(directory, "album-", ".json.tmp");
             writeAndFlush(temporary, json);
@@ -277,7 +307,7 @@ public final class FileAlbumRepository implements AlbumRepository {
         try {
             return Files.notExists(sharedPhotosDirectory)
                     ? document.toAlbum(photo -> photo)
-                    : document.toAlbum(this::resolveSharedPhoto);
+                    : document.toAlbum(this::resolveSharedDocument);
         } catch (RuntimeException e) {
             throw corrupted(file, e);
         }

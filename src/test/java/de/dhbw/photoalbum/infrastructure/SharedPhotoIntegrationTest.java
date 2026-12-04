@@ -2,15 +2,18 @@ package de.dhbw.photoalbum.infrastructure;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.dhbw.photoalbum.application.AddPhotoCommand;
 import de.dhbw.photoalbum.application.PhotoPageRequest;
+import de.dhbw.photoalbum.application.error.StorageError;
 import de.dhbw.photoalbum.application.service.TrashApplicationService;
 import de.dhbw.photoalbum.domain.DuplicatePhoto;
 import de.dhbw.photoalbum.domain.SortOrder;
 import de.dhbw.photoalbum.domain.ValidationError;
+import de.dhbw.photoalbum.domain.VersionConflict;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -68,6 +71,69 @@ class SharedPhotoIntegrationTest {
         trash.confirmPermanentDeletion(firstEntry);
         assertFalse(restarted.exists(photo.storageRef()));
         assertFalse(restarted.exists(photo.previewRef()));
+    }
+
+    @Test
+    void importIgnoresSharedMetadataLeftBehindAfterDeletingTheOriginal() throws IOException {
+        var app = new AppFixture(data, sources, new FileTrashStorage.FileOperations() {
+            @Override
+            public void delete(Path file) throws IOException {
+                Files.deleteIfExists(file);
+                if (file.getParent().equals(data.resolve("previews"))) {
+                    throw new IOException("Abbruch nach dem Löschen der Dateien");
+                }
+            }
+        });
+        UUID first = app.createAlbum("Erstes Album");
+        UUID second = app.createAlbum("Zweites Album");
+        UUID photoId = app.importPhoto(first, "Alt").id();
+        app.photoService.addExistingPhoto(first, photoId, second);
+        var old = app.photo(first, photoId);
+        app.photoService.removePhoto(first, photoId, app.version(first));
+        app.photoService.removePhoto(second, photoId, app.version(second));
+        var entries = app.trash.findAll();
+        app.trash.purge(entries.getFirst().id());
+        assertThrows(StorageError.class, () -> app.trash.purge(entries.getLast().id()));
+        assertFalse(app.exists(old.storageRef()));
+        assertTrue(app.exists("shared-photos/" + photoId + ".json"));
+
+        var restarted = new AppFixture(data, sources);
+        UUID target = restarted.createAlbum("Neues Album");
+        var imported = restarted.photoService.addPhoto(new AddPhotoCommand(target,
+                TestImages.source(sources.resolve("bild-1.png")), "Neu", null));
+        assertNotEquals(photoId, imported.id());
+        var newPhoto = restarted.photo(target, imported.id());
+        assertTrue(restarted.exists(newPhoto.storageRef()));
+        assertTrue(restarted.exists(newPhoto.previewRef()));
+        assertEquals(-1, Files.mismatch(sources.resolve("bild-1.png"), data.resolve(newPhoto.storageRef())));
+    }
+
+    @Test
+    void sharedMetadataAndTagEditsInvalidateVersionsInBothAlbums() throws IOException {
+        var app = new AppFixture(data, sources);
+        UUID first = app.createAlbum("Erstes Album");
+        UUID second = app.createAlbum("Zweites Album");
+        UUID photo = app.importPhoto(first, "Originaltitel").id();
+        app.photoService.addExistingPhoto(first, photo, second);
+        long firstVersion = app.version(first);
+        long secondVersion = app.version(second);
+
+        app.photoService.editPhotoMetadata(first, photo, "Aktueller Titel", null, firstVersion);
+        var restarted = new AppFixture(data, sources);
+        assertEquals(firstVersion + 1, restarted.version(first));
+        assertEquals(secondVersion + 1, restarted.version(second));
+        assertThrows(VersionConflict.class, () -> restarted.photoService.editPhotoTags(second, photo,
+                List.of("Veraltet"), secondVersion));
+
+        restarted.albumService.renameAlbum(second, "Umbenannt", secondVersion + 1);
+        assertEquals(secondVersion + 2, restarted.version(second));
+        restarted.photoService.editPhotoTags(second, photo, List.of("Aktuell"), secondVersion + 2);
+        assertEquals(firstVersion + 2, restarted.version(first));
+        assertEquals(secondVersion + 3, restarted.version(second));
+        assertThrows(VersionConflict.class, () -> restarted.photoService.editPhotoMetadata(first, photo,
+                "Veralteter Titel", null, firstVersion + 1));
+        assertEquals("Aktueller Titel", restarted.photo(first, photo).title());
+        assertEquals(List.of("Aktuell"), restarted.photo(first, photo).tags());
     }
 
     @Test
