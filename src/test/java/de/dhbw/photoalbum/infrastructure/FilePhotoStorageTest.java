@@ -193,6 +193,18 @@ class FilePhotoStorageTest {
     }
 
     /** Foto n wurde n Minuten nach dem Start importiert und heißt „Foto nnn“. */
+    /** AK-05.2: Ein aktives Album ohne Fotos liefert eine leere erste Seite ohne Fehler. */
+    @Test
+    void emptyAlbumOpensWithAnEmptyFirstPage() {
+        Album album = albumWithPhotos(0);
+
+        PhotoPage first = storage.loadPage(album.id(), new PhotoPageRequest(0, 100), SortOrder.NEWEST_FIRST);
+
+        assertEquals(List.of(), first.previews());
+        assertFalse(first.hasMore());
+        assertEquals(0, albums.findById(album.id()).photoCount());
+    }
+
     private Album albumWithPhotos(int count) {
         List<Photo> photos = new ArrayList<>();
         for (int number = 1; number <= count; number++) {

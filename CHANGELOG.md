@@ -9,6 +9,12 @@
   Fachliche und technische Fehler werden in Dialogen verständlich angezeigt. (#23)
 - SVG-Dateien erhalten beim Import eine begrenzte PNG-Vorschau; Batik-Rendering deaktiviert
   Skripte und externe Ressourcen und verwendet den abgesicherten XML-Parser.
+- Tests für Block 5: Fehler- und Grenzfälle der Anwendungsservices, Security-Tests für
+  Dateieingaben, Grenzwerttests für 50 MB, Performance-Messung für NFA-01 und leeres Album
+  (AK-05.2). TESTING.md mit Black-Box-Verfahren, Rückverfolgbarkeit, Coverage-Interpretation,
+  Security, Performance und Regression neu geschrieben. Usability-Protokollvorlage
+  (`docs/testing/USABILITY.md`) und Eval-Set für die entworfene KI-Funktion
+  (`docs/ai/EVAL_SET.md`). (#10)
 
 ### Fixed
 - Fotobeschreibungen werden in Fotoansichten mitgeliefert, angezeigt und beim Bearbeiten
