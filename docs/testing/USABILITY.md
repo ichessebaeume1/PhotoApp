@@ -1,6 +1,6 @@
 # Usability-Test – Protokoll
 
-Status: **Vorlage, noch nicht durchgeführt.** Der Test setzt die Oberfläche aus #23 voraus. Ergebnisse
+Status: **Vorlage, noch nicht durchgeführt.** Die Oberfläche (#23, PR #28) ist auf `main`; der Test kann durchgeführt werden. Ergebnisse
 werden erst nach der Durchführung eingetragen; geschätzte oder erfundene Werte sind nicht zulässig.
 
 ## Ziel

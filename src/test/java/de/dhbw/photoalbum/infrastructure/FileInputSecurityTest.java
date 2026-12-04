@@ -13,6 +13,8 @@ import de.dhbw.photoalbum.application.error.StorageError;
 import de.dhbw.photoalbum.domain.Album;
 import de.dhbw.photoalbum.domain.Photo;
 import de.dhbw.photoalbum.domain.ValidationError;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -21,6 +23,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -86,22 +89,31 @@ class FileInputSecurityTest {
         assertEquals(0, entriesIn(dataDirectory.resolve("staging")));
     }
 
-    /** SVG mit Skript wird unverändert abgelegt, aber nie interpretiert oder als Vorschau gerendert. */
+    /**
+     * SVG mit Skript und onload-Handler: Das Original bleibt unverändert, die Vorschau wird ohne
+     * Ausführung des Skripts gerendert. Würde das Skript laufen, wäre die Fläche rot statt blau.
+     */
     @Test
-    void svgWithScriptIsStoredUnchangedAndNeverRendered() throws IOException {
+    void svgWithScriptIsStoredUnchangedAndRenderedWithoutRunningTheScript() throws IOException {
         UUID albumId = app.createAlbum("Album");
         Path svg = sourceDirectory.resolve("aktiv.svg");
         Files.writeString(svg, """
-                <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">
-                  <script>alert('x')</script>
+                <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"
+                     onload="document.getElementById('flaeche').setAttribute('fill', 'red')">
+                  <rect id="flaeche" width="40" height="40" fill="blue"/>
+                  <script type="text/ecmascript">
+                    document.getElementById('flaeche').setAttribute('fill', 'red');
+                  </script>
                 </svg>
                 """, StandardCharsets.UTF_8);
 
         PhotoView view = app.photoService.addPhoto(new AddPhotoCommand(albumId, TestImages.source(svg), "Aktiv", null));
 
-        assertNull(view.previewRef());
         Photo stored = app.photo(albumId, view.id());
         assertArrayEquals(Files.readAllBytes(svg), app.bytes(stored.storageRef()));
+        BufferedImage preview = ImageIO.read(new ByteArrayInputStream(app.bytes(view.previewRef())));
+        assertEquals(0x0000FF, preview.getRGB(preview.getWidth() / 2, preview.getHeight() / 2) & 0xFFFFFF,
+                "Vorschau zeigt den Zustand ohne Skript");
     }
 
     /** Verzeichnisse und Nicht-Datei-Quellen werden vor jedem Kopieren abgelehnt. */

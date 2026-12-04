@@ -7,13 +7,13 @@ Jeder Fehlerfall prüft zusätzlich, dass der Zustand unverändert bleibt (Album
 `./mvnw clean verify` führt alle Tests aus und erzeugt den JaCoCo-Bericht unter
 `target/site/jacoco/index.html`. Die CI führt denselben Befehl auf Linux, Windows und macOS aus.
 
-Stand 03.12.2026: 117 Tests in 14 Testklassen.
+Stand 04.12.2026: 119 Tests in 14 Testklassen.
 
 | Schicht / Art | Testklassen | Tests | Eigenschaften |
 |---|---|---|---|
 | Domäne, Unit | `AlbumTest`, `ImportPolicyTest` | 15 | ohne Ein-/Ausgabe, schnell |
-| Anwendung, Unit | `AlbumApplicationServiceTest`, `PhotoApplicationServiceTest`, `PhotoPageRequestTest` | 24 | Services mit In-Memory-Repository und Storage-Stub; Fehler werden über die Stubs ausgelöst |
-| Infrastruktur, Integration | `FileAlbumRepositoryTest`, `ImportSnapshotTest`, `FilePhotoStorageTest`, `FileTrashStorageTest` | 60 | echte Dateisystem-Adapter in `@TempDir`, Fehlerinjektion über Paket-Konstruktoren |
+| Anwendung, Unit | `AlbumApplicationServiceTest`, `PhotoApplicationServiceTest`, `PhotoPageRequestTest` | 25 | Services mit In-Memory-Repository und Storage-Stub; Fehler werden über die Stubs ausgelöst |
+| Infrastruktur, Integration | `FileAlbumRepositoryTest`, `ImportSnapshotTest`, `FilePhotoStorageTest`, `FileTrashStorageTest` | 61 | echte Dateisystem-Adapter in `@TempDir`, Fehlerinjektion über Paket-Konstruktoren |
 | Ende-zu-Ende unterhalb der UI | `PhotoImportAcceptanceTest`, `TrashServiceIntegrationTest`, `ImportBoundaryTest` | 12 | Services und alle echten Adapter wie beim Start (`AppFixture`) |
 | Security | `FileInputSecurityTest` | 5 | manipulierte Daten und Eingabedateien |
 | Performance | `PreviewLoadPerformanceTest` | 1 | Messung für NFA-01 |
@@ -55,7 +55,7 @@ Eingabe ist eine vom Nutzer gewählte Quelle. Entscheidend ist der Inhalt, nicht
 | Nr. | Klasse | Vertreter im Test | Erwartung | Testmethode |
 |---|---|---|---|---|
 | G1 | gültiges JPEG/PNG, passende Endung | `foto.jpg`, `foto.jpeg`, `bild.png` | Import, Original byte-gleich, Vorschau | `PhotoImportAcceptanceTest.supportedFormatsAreImportedUnchangedAndSurviveARestart` |
-| G2 | gültiges SVG, auch mit W3C-DOCTYPE | `grafik.svg`, `editor.svg` | Import ohne Vorschau, DTD wird nicht geladen | `FilePhotoStorageTest.svgIsStoredUnchangedWithoutPreview`, `ImportSnapshotTest.svgIsOnlyDetectedForWellFormedXmlWithAnSvgRoot` |
+| G2 | gültiges SVG, auch mit W3C-DOCTYPE | `grafik.svg`, `editor.svg` | Import, PNG-Vorschau über Batik, DTD wird nicht geladen | `FilePhotoStorageTest.svgIsStoredUnchangedAndGetsABoundedPreview`, `ImportSnapshotTest.svgIsOnlyDetectedForWellFormedXmlWithAnSvgRoot` |
 | G3 | gültiger Inhalt, Endung in Großbuchstaben | `FOTO.JPG`, `BILD.PNG` | Import | `ImportBoundaryTest.upperCaseExtensionsAreImported` |
 | G4 | gültiger Inhalt, falsche Endung | JPEG als `falsch.png` | Format nach Inhalt | `ImportSnapshotTest.formatIsDetectedFromTheContentNotTheFileName` |
 | G5 | gleicher Name, anderer Inhalt | zweimal `bild.png` | beide bleiben erhalten | `ImportBoundaryTest.sameFileNameWithDifferentContentKeepsBothPhotos` |
@@ -134,7 +134,7 @@ BF = einfacher Beispielfall. Status: ✔ abgedeckt, ◐ teilweise, ○ offen.
 | AK-01.12 | ÄK G3 | `ImportBoundaryTest.upperCaseExtensionsAreImported` | ✔ |
 | AK-01.13 | ÄK G5 | `ImportBoundaryTest.sameFileNameWithDifferentContentKeepsBothPhotos` | ✔ |
 | AK-01.14 | GW | `PhotoApplicationServiceTest.validatesTitleBeforeStagingAndPreservesAlbumState` | ✔ |
-| AK-02.1 | – | Dialog gehört zur UI (#23); manuell im Usability-Test | ○ |
+| AK-02.1 | – | Dialog in der UI; manuell im Usability-Test (T5) | ○ |
 | AK-03.1 | ZM | `PhotoApplicationServiceTest.importIntoDeletedAlbumIsRejectedBeforeStaging` | ◐ (Fall „kein Core gewählt“ ist UI) |
 | AK-04.1, AK-04.2 | GW | `AlbumTest.normalizesAlbumNamesAndCountsUnicodeCodePoints`, `FileAlbumRepositoryTest.coreCreationIsPersistedAcrossRestart` | ✔ |
 | AK-04.3 | FI | `AlbumApplicationServiceTest.failedSaveWhileCreatingLeavesTheAlbumListUnchanged`, `FileAlbumRepositoryTest.failedCommitKeepsThePreviouslySavedAlbumAndLeavesNoTemporaryFile` | ✔ |
@@ -143,8 +143,8 @@ BF = einfacher Beispielfall. Status: ✔ abgedeckt, ◐ teilweise, ○ offen.
 | AK-05.1 | ZM | `TrashServiceIntegrationTest.removedPhotoLeavesTheAlbumAndLandsInTheTrash` | ✔ |
 | AK-05.2 | GW | `FilePhotoStorageTest.emptyAlbumOpensWithAnEmptyFirstPage` | ✔ |
 | AK-05.3, AK-05.4 | GW | `FilePhotoStorageTest.pagesFollowTheNewestFirstOrderAndReportFurtherPhotos` | ✔ (Nachladen beim Scrollen ist UI) |
-| AK-05.5 | BF | `FilePhotoStorageTest.alphabeticalOrderUsesTheTitle` | ◐ (Fotos; Core-Liste folgt mit UI) |
-| AK-05.6 | – | Drag-and-drop ist UI (#23) | ○ |
+| AK-05.5 | BF | `FilePhotoStorageTest.alphabeticalOrderUsesTheTitle` | ◐ (Fotos; Core-Liste nur manuell in der UI) |
+| AK-05.6 | – | Drag-and-drop in der UI; manuell im Usability-Test (T7) | ○ |
 | AK-06.1 | BF | `AlbumApplicationServiceTest.renameToAnOccupiedNameUsesTheSmallestFreeSuffix` | ◐ (ID/Fotos nicht ausdrücklich geprüft) |
 | AK-06.2 | GW | `AlbumApplicationServiceTest.invalidNewNameKeepsTheStoredName`, `AlbumTest.invalidRenamePreservesName` | ✔ |
 | AK-06.3 | GW | `AlbumApplicationServiceTest.renameToAnOccupiedNameUsesTheSmallestFreeSuffix`, `occupiedNameWithoutRoomForASuffixIsRejectedWithoutCreatingAnAlbum` | ✔ |
@@ -162,12 +162,12 @@ BF = einfacher Beispielfall. Status: ✔ abgedeckt, ◐ teilweise, ○ offen.
 | AK-NFA-03.1 | BF | CI-Matrix, Abnahmeszenarien 1 und 2 (§8) | ◐ (Szenario 3 fehlt bis UC-08) |
 | AK-NFA-04.1 | BF | `PhotoImportAcceptanceTest.supportedFormatsAreImportedUnchangedAndSurviveARestart`, `FileTrashStorageTest.restoreCopiesByteIdenticalFilesBackAndPurgeKeepsThemOnceActive` | ✔ |
 
-Offene Punkte hängen an der Oberfläche (#23) oder an UC-08 (`ManageTrashUseCase`). Sie werden mit
-diesen Issues getestet und hier nachgetragen.
+Offene Punkte betreffen die Oberfläche (manuell im Usability-Test) oder UC-08 (`ManageTrashUseCase`). Sie werden mit
+dem Usability-Test bzw. mit UC-08 geprüft und hier nachgetragen.
 
 ## 4. Coverage je Schicht
 
-JaCoCo-Bericht eines lokalen Laufs (`./mvnw clean verify`, 117 Tests):
+JaCoCo-Bericht eines lokalen Laufs (`./mvnw clean verify`, 119 Tests, nach dem Merge der Oberfläche aus #28):
 
 | Schicht | Zeilen | Zweige | Bemerkung |
 |---|---|---|---|
@@ -175,15 +175,18 @@ JaCoCo-Bericht eines lokalen Laufs (`./mvnw clean verify`, 117 Tests):
 | `application.service` | 92 % (154/168) | 67 % | Anwendungsservices |
 | `application` (DTOs, Fehler) | 86–93 % | 88 % | Records und Fehlertypen |
 | `application.port` | 0 % (0/3) | – | nur Default-Methoden der Schnittstellen |
-| `infrastructure` | 89 % (596/673) | 81 % | Dateisystem-Adapter |
-| `ui` | 0 % (0/25) | 0 % | Swing-Platzhalter (`Main`) |
-| **gesamt** | **88 %** | **78 %** | |
+| `infrastructure` | 89 % (617/696) | 81 % | Dateisystem-Adapter |
+| `ui` | 0 % (0/422) | 0 % | Swing-Oberfläche (`Main`) |
+| **gesamt** | **65 %** | **52 %** | |
+| gesamt ohne `ui` | 90 % | 78 % | |
 
 **Interpretation.** Hohe Coverage beweist nur, dass Code ausgeführt wurde, nicht, dass das Ergebnis
 geprüft wird. Deshalb prüft jeder Fehlerfall den Zustand nach dem Fehler (Album, Version,
 Dateien), und die Black-Box-Tabellen oben zeigen, welche fachlichen Fälle tatsächlich geprüft
 sind. Mehrere offene Akzeptanzkriterien (UC-08, UI) tauchen in der Coverage gar nicht auf, weil der
-Code noch fehlt; 88 % heißt also nicht „88 % der Anforderungen“.
+Code noch fehlt; 90 % ohne UI heißt also nicht „90 % der Anforderungen“. Umgekehrt sagt der
+Gesamtwert von 65 % wenig über die Qualität: Er sinkt nur, weil die Oberfläche hinzugekommen ist,
+die ohne automatisierte UI-Tests gar nicht abgedeckt ist.
 
 Die verbleibenden Lücken sind bewusst nicht mit Tests gefüllt:
 
@@ -195,7 +198,9 @@ Die verbleibenden Lücken sind bewusst nicht mit Tests gefüllt:
 - `FileTrashStorage`: seltene Kombinationen im Wiederanlauf, z. B. ein Fehler beim Aufräumen
   oder ein beschädigtes Journal während des Wiederanlaufs selbst. Sie werden protokolliert und beim
   nächsten Start erneut versucht.
-- `ui`: wird mit der Oberfläche (#23) und dem Usability-Test geprüft.
+- `ui` (422 Zeilen): Die Oberfläche enthält nach AGENTS.md keine Geschäftsregeln, sondern ruft nur
+  Use Cases auf; deren Regeln sind oben getestet. Swing-Tests wären aufwendig und auf CI-Runnern
+  ohne Bildschirm instabil. Die UI wird deshalb manuell im Usability-Test geprüft.
 
 ## 5. Security-Tests für Dateieingaben
 
@@ -207,7 +212,7 @@ geht davon aus, dass Eingabedateien und gespeicherte JSON-Daten manipuliert sein
 | Pfad-Traversal über `storageRef` in einer manipulierten `album.json` | `manipulatedStorageReferenceCannotMoveFilesOutsideTheDataDirectory` | `StorageError`; fremde Datei unverändert, Album zurückgesetzt, kein Papierkorbeintrag |
 | Pfad-Traversal und absolute Pfade über `previewRef` | `manipulatedPreviewReferenceCannotReadOutsideFiles` | kein Lesen außerhalb des Datenverzeichnisses |
 | ausführbare Datei mit Bildendung | `executableDisguisedAsImageIsRejectedWithoutLeftovers` | Ablehnung, kein Foto, kein Staging-Rest |
-| SVG mit `<script>` | `svgWithScriptIsStoredUnchangedAndNeverRendered` | Original unverändert gespeichert, keine Vorschau, nie interpretiert |
+| SVG mit `<script>` und `onload` | `svgWithScriptIsStoredUnchangedAndRenderedWithoutRunningTheScript` | Original unverändert gespeichert; die Vorschau zeigt den Zustand ohne Skript (blau statt rot). Batik hat Skripte abgeschaltet, zusätzlich liegt keine Skript-Engine (Rhino) im Klassenpfad; der Test sichert das auch bei späteren Abhängigkeitsupdates ab |
 | Verzeichnis, `https:`, `jar:` als Quelle | `unsuitableSourcesAreRejectedBeforeCopying` | Ablehnung vor dem Kopieren |
 | SVG mit Entity-Bombe („Billion Laughs“) | `ImportSnapshotTest.svgEntityExpansionBombIsNotDetectedAsSvg` | Parser-Grenze greift, kein SVG |
 | SVG mit externem DTD-Verweis (XXE, Netzzugriff) | `ImportSnapshotTest.svgIsOnlyDetectedForWellFormedXmlWithAnSvgRoot` | DTD wird nicht geladen, Test läuft offline |
@@ -239,7 +244,7 @@ Maßgeblich für AK-NFA-01.1 ist der Linux-Runner: 0,29 s bei einem Budget von 2
 [47351132462](https://github.com/ichessebaeume1/PhotoApp/actions/runs/47351132462), PR #29, 04.12.2026).
 Der Wert schwankt von Lauf zu Lauf; der Test gibt ihn bei jedem Lauf im Log aus.
 
-**Grenzen der Messung.** Die Zeit für das Zeichnen in Swing fehlt; sie kommt mit #23 hinzu.
+**Grenzen der Messung.** Die Zeit für das Zeichnen in Swing ist nicht enthalten; die Oberfläche lädt Vorschauen asynchron, das Zeichnen wird nicht automatisiert gemessen.
 
 **Befund bei großen Alben.** Jeder Vorschauabruf liest die `album.json` zweimal (Prüfung im
 Service und Eigentumsprüfung im Adapter). Bei 100 Fotos ist das unkritisch. Bei einem Album mit
@@ -251,7 +256,7 @@ einer Seite mit einer einzigen Albumprüfung lesen, und Aufnahme als Risiko in
 
 ## 7. Usability
 
-Der Usability-Test setzt die Oberfläche (#23) voraus. Aufgaben, Messgrößen und Protokollvorlage:
+Die Oberfläche ist seit #28 auf `main`; der Usability-Test kann jetzt durchgeführt werden. Aufgaben, Messgrößen und Protokollvorlage:
 [docs/testing/USABILITY.md](docs/testing/USABILITY.md). Ergebnisse werden dort nach der
 Durchführung eingetragen.
 
