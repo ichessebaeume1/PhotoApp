@@ -20,6 +20,7 @@
     <junit.version>5.11.4</junit.version>
     <jacoco.version>0.8.12</jacoco.version>
     <jackson.version>2.23.0</jackson.version>
+    <batik.version>1.19</batik.version>
     <main.class>de.dhbw.photoalbum.ui.Main</main.class>
   </properties>
 
@@ -29,6 +30,16 @@
       <groupId>com.fasterxml.jackson.core</groupId>
       <artifactId>jackson-databind</artifactId>
       <version>${jackson.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.xmlgraphics</groupId>
+      <artifactId>batik-transcoder</artifactId>
+      <version>${batik.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.xmlgraphics</groupId>
+      <artifactId>batik-codec</artifactId>
+      <version>${batik.version}</version>
     </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>

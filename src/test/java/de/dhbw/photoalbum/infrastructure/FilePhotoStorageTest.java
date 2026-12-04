@@ -85,13 +85,17 @@ class FilePhotoStorageTest {
     }
 
     @Test
-    void svgIsStoredUnchangedWithoutPreview() throws IOException {
+    void svgIsStoredUnchangedAndGetsABoundedPreview() throws IOException {
         Path source = TestImages.svg(sourceDirectory, "grafik.svg");
 
         StoredPhoto stored = storage.store(stage(source));
 
-        assertNull(stored.previewRef());
+        assertNotNull(stored.previewRef());
         assertArrayEquals(Files.readAllBytes(source), Files.readAllBytes(dataDirectory.resolve(stored.storageRef())));
+        BufferedImage preview = ImageIO.read(dataDirectory.resolve(stored.previewRef()).toFile());
+        assertNotNull(preview);
+        assertTrue(preview.getWidth() <= FilePhotoStorage.PREVIEW_SIZE);
+        assertTrue(preview.getHeight() <= FilePhotoStorage.PREVIEW_SIZE);
     }
 
     @Test

@@ -30,9 +30,11 @@ import de.dhbw.photoalbum.infrastructure.StagingArea;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.event.AdjustmentEvent;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -40,14 +42,23 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import javax.imageio.ImageIO;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -60,9 +71,14 @@ import javax.swing.JTextArea;
 import javax.swing.JToolBar;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
+import javax.swing.SwingWorker;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 public final class Main {
+    private static final int INITIAL_PHOTO_PAGE_SIZE = 100;
+    private static final int PHOTO_PAGE_SIZE = 50;
+    private static final int PREVIEW_CACHE_SIZE = 150;
+
     private final ManageAlbumsUseCase albums;
     private final DeleteAlbumUseCase deletions;
     private final ManagePhotosUseCase photos;
@@ -82,8 +98,21 @@ public final class Main {
     private final JButton editPhotoButton = new JButton("Titel / Beschreibung");
     private final JButton removePhotoButton = new JButton("Foto entfernen");
     private final JButton refreshButton = new JButton("Aktualisieren");
+    private final JComboBox<SortOrder> sortOrderBox = new JComboBox<>(SortOrder.values());
+    private final Map<UUID, ImageIcon> previewCache =
+        new LinkedHashMap<>(PREVIEW_CACHE_SIZE, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<UUID, ImageIcon> eldest) {
+                return size() > PREVIEW_CACHE_SIZE;
+            }
+        };
+    private final Set<UUID> previewsLoading = new HashSet<>();
+    private JScrollPane photoScrollPane;
+    private SortOrder sortOrder = SortOrder.NEWEST_FIRST;
     private int photoOffset;
     private boolean hasMorePhotos;
+    private boolean busy;
+    private boolean updatingAlbumSelection;
 
     private Main(ManageAlbumsUseCase albums, DeleteAlbumUseCase deletions,
                  ManagePhotosUseCase photos, AddPhotoUseCase photoImports) {
@@ -139,6 +168,8 @@ public final class Main {
         toolbar.add(editPhotoButton);
         toolbar.add(removePhotoButton);
         toolbar.addSeparator();
+        toolbar.add(new JLabel("Fotos sortieren: "));
+        toolbar.add(sortOrderBox);
         toolbar.add(refreshButton);
 
         albumList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -168,7 +199,10 @@ public final class Main {
         JPanel photoPanel = new JPanel(new BorderLayout());
         albumDescription.setBorder(javax.swing.BorderFactory.createEmptyBorder(8, 8, 8, 8));
         photoPanel.add(albumDescription, BorderLayout.NORTH);
-        photoPanel.add(new JScrollPane(photoList), BorderLayout.CENTER);
+        photoScrollPane = new JScrollPane(photoList);
+        photoScrollPane.getVerticalScrollBar().addAdjustmentListener(this::scrollChanged);
+        photoList.addMouseWheelListener(event -> SwingUtilities.invokeLater(this::loadMoreAtEnd));
+        photoPanel.add(photoScrollPane, BorderLayout.CENTER);
         loadMoreButton.setVisible(false);
         photoPanel.add(loadMoreButton, BorderLayout.SOUTH);
 
@@ -192,100 +226,150 @@ public final class Main {
         addPhotoButton.addActionListener(event -> addPhoto());
         editPhotoButton.addActionListener(event -> editPhotoMetadata());
         removePhotoButton.addActionListener(event -> removePhoto());
-        refreshButton.addActionListener(event -> refreshAlbums());
+        refreshButton.addActionListener(event -> refreshAlbums(null));
         loadMoreButton.addActionListener(event -> loadMorePhotos());
         albumList.addListSelectionListener(event -> {
-            if (!event.getValueIsAdjusting()) {
+            if (!event.getValueIsAdjusting() && !updatingAlbumSelection) {
+                refreshSelectedAlbum();
+            }
+        });
+        sortOrderBox.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                          boolean selected, boolean focused) {
+                JLabel label = (JLabel) super.getListCellRendererComponent(
+                    list, value, index, selected, focused
+                );
+                if (value == SortOrder.NEWEST_FIRST) {
+                    label.setText("Neueste zuerst");
+                } else if (value == SortOrder.ALPHABETICAL) {
+                    label.setText("Alphabetisch");
+                }
+                return label;
+            }
+        });
+        sortOrderBox.addActionListener(event -> {
+            SortOrder selected = (SortOrder) sortOrderBox.getSelectedItem();
+            if (selected != null && selected != sortOrder) {
+                sortOrder = selected;
                 refreshSelectedAlbum();
             }
         });
 
-        refreshAlbums();
+        refreshAlbums(null);
+        updateActionState();
         window.setVisible(true);
     }
 
-    private void refreshAlbums() {
-        runAction(() -> {
-            UUID selectedId = selectedAlbum() == null ? null : selectedAlbum().id();
-            List<AlbumSummary> list = albums.listAlbums();
+    private void refreshAlbums(UUID preferredId) {
+        UUID selectedId = preferredId != null ? preferredId : selectedAlbumId();
+        runAsync(albums::listAlbums, list -> {
+            updatingAlbumSelection = true;
             albumModel.clear();
             list.forEach(albumModel::addElement);
-            if (!list.isEmpty()) {
-                int selectedIndex = -1;
-                if (selectedId != null) {
-                    for (int index = 0; index < albumModel.size(); index++) {
-                        if (albumModel.get(index).id().equals(selectedId)) {
-                            selectedIndex = index;
-                            break;
-                        }
-                    }
-                }
-                if (selectedIndex < 0) {
-                    albumList.setSelectedIndex(0);
-                } else {
-                    albumList.setSelectedIndex(selectedIndex);
-                }
+            int selectedIndex = findAlbumIndex(selectedId);
+            if (selectedIndex < 0 && !list.isEmpty()) {
+                selectedIndex = 0;
+            }
+            if (selectedIndex >= 0) {
+                albumList.setSelectedIndex(selectedIndex);
             } else {
                 albumDescription.setText("Noch keine Alben vorhanden.");
                 photoModel.clear();
-                updateActionState();
+                previewCache.clear();
+                photoOffset = 0;
+                hasMorePhotos = false;
+            }
+            updatingAlbumSelection = false;
+            updateActionState();
+            if (selectedAlbum() != null) {
+                refreshSelectedAlbum();
             }
         });
     }
 
     private void refreshSelectedAlbum() {
-        runAction(() -> {
-            AlbumSummary selected = selectedAlbum();
-            if (selected == null) {
-                albumDescription.setText(" ");
-                photoModel.clear();
-                updateActionState();
+        UUID albumId = selectedAlbumId();
+        if (albumId == null) {
+            albumDescription.setText(" ");
+            photoModel.clear();
+            updateActionState();
+            return;
+        }
+        photoModel.clear();
+        previewCache.clear();
+        photoOffset = 0;
+        hasMorePhotos = false;
+        runAsync(() -> new AlbumPage(
+            albums.getAlbum(albumId),
+            photos.listPhotos(albumId, 0, INITIAL_PHOTO_PAGE_SIZE, sortOrder)
+        ), data -> {
+            if (!albumId.equals(selectedAlbumId())) {
                 return;
             }
-            AlbumDetails details = albums.getAlbum(selected.id());
-            int selectedIndex = albumList.getSelectedIndex();
-            if (selectedIndex >= 0) {
-                albumModel.setElementAt(details.summary(), selectedIndex);
+            int index = albumList.getSelectedIndex();
+            if (index >= 0) {
+                albumModel.setElementAt(data.details().summary(), index);
             }
-            albumDescription.setText("<html><b>" + escape(details.summary().name()) +
-                "</b><br>" + escape(details.description() == null || details.description().isBlank()
-                    ? "Keine Beschreibung" : details.description()) + "</html>");
-            photoOffset = 0;
-            photoModel.clear();
-            loadPhotoPage();
-            updateActionState();
+            albumDescription.setText("<html><b>" + escape(data.details().summary().name()) +
+                "</b><br>" + escape(descriptionOrDefault(data.details().description())) + "</html>");
+            appendPhotoPage(data.page(), false);
         });
     }
 
     private void loadMorePhotos() {
-        runAction(this::loadPhotoPage);
-    }
-
-    private void loadPhotoPage() {
-        AlbumSummary selected = selectedAlbum();
-        if (selected == null) {
+        UUID albumId = selectedAlbumId();
+        if (busy || !hasMorePhotos || albumId == null) {
             return;
         }
-        PhotoPage page = photos.listPhotos(selected.id(), photoOffset, 100, SortOrder.NEWEST_FIRST);
+        int requestedOffset = photoOffset;
+        int pageSize = requestedOffset == 0 ? INITIAL_PHOTO_PAGE_SIZE : PHOTO_PAGE_SIZE;
+        runAsync(() -> photos.listPhotos(albumId, requestedOffset, pageSize, sortOrder),
+            page -> {
+                if (albumId.equals(selectedAlbumId())) {
+                    appendPhotoPage(page, true);
+                }
+            });
+    }
+
+    private void appendPhotoPage(PhotoPage page, boolean append) {
+        if (!append) {
+            photoModel.clear();
+        }
         for (PhotoView photo : page.previews()) {
             photoModel.addElement(photo);
         }
         photoOffset = page.offset() + page.previews().size();
         hasMorePhotos = page.hasMore();
         loadMoreButton.setVisible(hasMorePhotos);
+        loadMoreButton.setText("Weitere 50 Fotos laden");
+        updateActionState();
+    }
+
+    private void scrollChanged(AdjustmentEvent event) {
+        if (event.getValueIsAdjusting()) {
+            loadMoreAtEnd();
+        }
+    }
+
+    private void loadMoreAtEnd() {
+        if (photoScrollPane == null || busy || !hasMorePhotos) {
+            return;
+        }
+        var scrollbar = photoScrollPane.getVerticalScrollBar();
+        if (scrollbar.getValue() + scrollbar.getVisibleAmount() >= scrollbar.getMaximum() - 12) {
+            loadMorePhotos();
+        }
     }
 
     private void createAlbum() {
         JTextArea name = textArea("");
         JTextArea description = textArea("");
-        Object[] fields = {new JLabel("Name:"), name,
-            new JLabel("Beschreibung:"), description};
+        Object[] fields = {new JLabel("Name:"), name, new JLabel("Beschreibung:"), description};
         if (JOptionPane.showConfirmDialog(window, fields, "Album erstellen",
             JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
-            runAction(() -> {
-                albums.createAlbum(name.getText(), description.getText());
-                refreshAlbums();
-            });
+            runAsync(() -> albums.createAlbum(name.getText(), description.getText()),
+                created -> refreshAlbums(created.summary().id()));
         }
     }
 
@@ -296,11 +380,10 @@ public final class Main {
         }
         String name = JOptionPane.showInputDialog(window, "Neuer Name:", selected.name());
         if (name != null) {
-            runAction(() -> {
+            runAsync(() -> {
                 AlbumDetails latest = albums.getAlbum(selected.id());
-                albums.renameAlbum(selected.id(), name, latest.summary().version());
-                refreshAlbums();
-            });
+                return albums.renameAlbum(selected.id(), name, latest.summary().version());
+            }, renamed -> refreshAlbums(selected.id()));
         }
     }
 
@@ -309,14 +392,12 @@ public final class Main {
         if (selected == null) {
             return;
         }
-        runAction(() -> {
-            AlbumDetails details = albums.getAlbum(selected.id());
-            JTextArea description = textArea(details.description());
+        runAsync(() -> albums.getAlbum(selected.id()), details -> {
+            JTextArea description = textArea(details.description() == null ? "" : details.description());
             if (JOptionPane.showConfirmDialog(window, description, "Albumbeschreibung",
                 JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
-                albums.editAlbumDescription(selected.id(), description.getText(),
-                    details.summary().version());
-                refreshSelectedAlbum();
+                runAsync(() -> albums.editAlbumDescription(selected.id(), description.getText(),
+                    details.summary().version()), ignored -> refreshSelectedAlbum());
             }
         });
     }
@@ -326,15 +407,16 @@ public final class Main {
         if (selected == null) {
             return;
         }
-        runAction(() -> {
-            AlbumSummary preview = deletions.requestDeletion(selected.id());
+        runAsync(() -> deletions.requestDeletion(selected.id()), preview -> {
             int result = JOptionPane.showConfirmDialog(window,
                 "Soll das Album \"" + preview.name() + "\" mit " + preview.photoCount()
                     + " Fotos gelöscht werden? Die Fotos werden in den Papierkorb verschoben.",
                 "Album löschen", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
             if (result == JOptionPane.OK_OPTION) {
-                deletions.confirmDeletion(preview.id(), preview.version());
-                refreshAlbums();
+                runAsync(() -> {
+                    deletions.confirmDeletion(preview.id(), preview.version());
+                    return null;
+                }, ignored -> refreshAlbums(null));
             }
         });
     }
@@ -352,24 +434,40 @@ public final class Main {
         if (chooser.showOpenDialog(window) != JFileChooser.APPROVE_OPTION) {
             return;
         }
+        File[] selectedFiles = chooser.getSelectedFiles();
         JTextArea title = textArea("");
         JTextArea description = textArea("");
-        Object[] fields = {new JLabel("Fototitel:"), title,
+        Object[] fields = {new JLabel("Fototitel (bei Mehrfachauswahl für alle Fotos):"), title,
             new JLabel("Fotobeschreibung:"), description};
         if (JOptionPane.showConfirmDialog(window, fields, "Fotodetails",
             JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) {
             return;
         }
-        File[] files = chooser.getSelectedFiles();
-        for (File file : files) {
-            String finalTitle = files.length == 1
-                ? title.getText()
-                : fileNameWithoutExtension(file.getName());
-            runAction(() -> photoImports.addPhoto(new AddPhotoCommand(
-                selected.id(), new SourceRef(file.toURI()), finalTitle, description.getText()
-            )));
-        }
-        refreshSelectedAlbum();
+        String enteredTitle = title.getText();
+        String enteredDescription = description.getText();
+        runAsync(() -> {
+            int imported = 0;
+            List<String> rejected = new ArrayList<>();
+            for (File file : selectedFiles) {
+                try {
+                    photoImports.addPhoto(new AddPhotoCommand(
+                        selected.id(), new SourceRef(file.toURI()), enteredTitle, enteredDescription
+                    ));
+                    imported++;
+                } catch (RuntimeException error) {
+                    rejected.add(file.getName() + ": " + message(error));
+                }
+            }
+            return new ImportResult(imported, rejected);
+        }, result -> {
+            if (!result.rejected().isEmpty()) {
+                JOptionPane.showMessageDialog(window,
+                    "Importiert: " + result.imported() + "\nAbgelehnt:\n"
+                        + String.join("\n", result.rejected()),
+                    "Import abgeschlossen", JOptionPane.WARNING_MESSAGE);
+            }
+            refreshSelectedAlbum();
+        });
     }
 
     private void editPhotoMetadata() {
@@ -379,17 +477,15 @@ public final class Main {
             showSelectionMessage();
             return;
         }
-        runAction(() -> {
-            AlbumDetails details = albums.getAlbum(album.id());
+        runAsync(() -> albums.getAlbum(album.id()), details -> {
             JTextArea title = textArea(photo.title());
             JTextArea description = textArea(photo.description() == null ? "" : photo.description());
-            Object[] fields = {new JLabel("Titel:"), title,
-                new JLabel("Beschreibung:"), description};
+            Object[] fields = {new JLabel("Titel:"), title, new JLabel("Beschreibung:"), description};
             if (JOptionPane.showConfirmDialog(window, fields, "Foto bearbeiten",
                 JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
-                photos.editPhotoMetadata(album.id(), photo.id(), title.getText(),
-                    description.getText(), details.summary().version());
-                refreshSelectedAlbum();
+                runAsync(() -> photos.editPhotoMetadata(album.id(), photo.id(), title.getText(),
+                    description.getText(), details.summary().version()),
+                    ignored -> refreshSelectedAlbum());
             }
         });
     }
@@ -405,23 +501,68 @@ public final class Main {
             "Soll das Foto \"" + photo.title() + "\" entfernt werden?",
             "Foto entfernen", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
         if (result == JOptionPane.OK_OPTION) {
-            runAction(() -> {
+            runAsync(() -> {
                 AlbumDetails details = albums.getAlbum(album.id());
                 photos.removePhoto(album.id(), photo.id(), details.summary().version());
-                refreshSelectedAlbum();
-            });
+                return null;
+            }, ignored -> refreshSelectedAlbum());
         }
+    }
+
+    private <T> void runAsync(Supplier<T> operation, Consumer<T> onSuccess) {
+        if (busy) {
+            return;
+        }
+        setBusy(true);
+        new SwingWorker<T, Void>() {
+            @Override
+            protected T doInBackground() {
+                return operation.get();
+            }
+
+            @Override
+            protected void done() {
+                setBusy(false);
+                try {
+                    onSuccess.accept(get());
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    showError("Aktion unterbrochen", "Die Aktion wurde unterbrochen.");
+                } catch (ExecutionException error) {
+                    showError("Aktion fehlgeschlagen", message(error.getCause()));
+                }
+            }
+        }.execute();
+    }
+
+    private void setBusy(boolean busy) {
+        this.busy = busy;
+        window.setCursor(Cursor.getPredefinedCursor(
+            busy ? Cursor.WAIT_CURSOR : Cursor.DEFAULT_CURSOR
+        ));
+        updateActionState();
+        albumList.setEnabled(!busy);
+        photoList.setEnabled(!busy);
+        sortOrderBox.setEnabled(!busy && selectedAlbum() != null);
     }
 
     private void updateActionState() {
         boolean albumSelected = selectedAlbum() != null;
         boolean photoSelected = photoList.getSelectedValue() != null;
-        renameButton.setEnabled(albumSelected);
-        editDescriptionButton.setEnabled(albumSelected);
-        deleteAlbumButton.setEnabled(albumSelected);
-        addPhotoButton.setEnabled(albumSelected);
-        editPhotoButton.setEnabled(albumSelected && photoSelected);
-        removePhotoButton.setEnabled(albumSelected && photoSelected);
+        createButton.setEnabled(!busy);
+        renameButton.setEnabled(!busy && albumSelected);
+        editDescriptionButton.setEnabled(!busy && albumSelected);
+        deleteAlbumButton.setEnabled(!busy && albumSelected);
+        addPhotoButton.setEnabled(!busy && albumSelected);
+        editPhotoButton.setEnabled(!busy && albumSelected && photoSelected);
+        removePhotoButton.setEnabled(!busy && albumSelected && photoSelected);
+        refreshButton.setEnabled(!busy);
+        loadMoreButton.setEnabled(!busy && hasMorePhotos);
+        sortOrderBox.setEnabled(!busy && albumSelected);
+    }
+
+    private void showError(String title, String detail) {
+        JOptionPane.showMessageDialog(window, detail, title, JOptionPane.ERROR_MESSAGE);
     }
 
     private void showSelectionMessage() {
@@ -442,6 +583,23 @@ public final class Main {
         return albumList.getSelectedValue();
     }
 
+    private UUID selectedAlbumId() {
+        AlbumSummary selected = selectedAlbum();
+        return selected == null ? null : selected.id();
+    }
+
+    private int findAlbumIndex(UUID id) {
+        if (id == null) {
+            return -1;
+        }
+        for (int index = 0; index < albumModel.size(); index++) {
+            if (albumModel.get(index).id().equals(id)) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
     private JTextArea textArea(String value) {
         JTextArea area = new JTextArea(value);
         area.setLineWrap(true);
@@ -451,32 +609,99 @@ public final class Main {
         return area;
     }
 
-    private void runAction(Runnable action) {
-        try {
-            action.run();
-        } catch (ValidationError | DuplicatePhoto | AlbumFull | VersionConflict
-                 | AlbumNotFound | PhotoNotFound | PersistenceError | StorageError error) {
-            JOptionPane.showMessageDialog(window, error.getMessage(),
-                "Aktion konnte nicht ausgeführt werden", JOptionPane.ERROR_MESSAGE);
-        } catch (RuntimeException error) {
-            JOptionPane.showMessageDialog(window,
-                "Die Aktion ist fehlgeschlagen: " + message(error),
-                "Fehler", JOptionPane.ERROR_MESSAGE);
+    private ImageIcon previewIcon(PhotoView photo) {
+        ImageIcon icon = previewCache.get(photo.id());
+        if (icon != null) {
+            return icon;
         }
+        if (photo.previewRef() == null) {
+            return placeholderIcon("Foto");
+        }
+        UUID albumId = selectedAlbumId();
+        if (albumId != null && previewsLoading.add(photo.id())) {
+            new SwingWorker<ImageIcon, Void>() {
+                @Override
+                protected ImageIcon doInBackground() {
+                    try {
+                        byte[] bytes = photos.readPreview(albumId, photo.previewRef());
+                        BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
+                        if (image == null) {
+                            throw new StorageError("Die Foto-Vorschau ist kein lesbares Bild.");
+                        }
+                        BufferedImage scaled = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+                        Graphics2D graphics = scaled.createGraphics();
+                        try {
+                            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                                RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                            graphics.drawImage(image, 0, 0, 64, 64, null);
+                        } finally {
+                            graphics.dispose();
+                        }
+                        return new ImageIcon(scaled);
+                    } catch (IOException error) {
+                        throw new StorageError("Die Foto-Vorschau konnte nicht gelesen werden.", error);
+                    }
+                }
+
+                @Override
+                protected void done() {
+                    previewsLoading.remove(photo.id());
+                    try {
+                        previewCache.put(photo.id(), get());
+                        photoList.repaint();
+                    } catch (InterruptedException error) {
+                        Thread.currentThread().interrupt();
+                        showError("Vorschau unterbrochen", "Die Foto-Vorschau konnte nicht geladen werden.");
+                    } catch (ExecutionException error) {
+                        showError("Vorschau fehlgeschlagen", message(error.getCause()));
+                    }
+                }
+            }.execute();
+        }
+        return placeholderIcon("Lädt …");
     }
 
-    private static String message(RuntimeException error) {
-        return error.getMessage() == null || error.getMessage().isBlank()
-            ? "Bitte Eingaben prüfen." : error.getMessage();
+    private ImageIcon placeholderIcon(String text) {
+        BufferedImage image = new BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = image.createGraphics();
+        try {
+            graphics.setColor(new Color(220, 220, 220));
+            graphics.fillRect(0, 0, 64, 64);
+            graphics.setColor(Color.DARK_GRAY);
+            graphics.drawString(text, 8, 36);
+        } finally {
+            graphics.dispose();
+        }
+        return new ImageIcon(image);
     }
 
-    private static String fileNameWithoutExtension(String fileName) {
-        int dot = fileName.lastIndexOf('.');
-        return dot > 0 ? fileName.substring(0, dot) : fileName;
+    private static String descriptionOrDefault(String value) {
+        return value == null || value.isBlank() ? "Keine Beschreibung" : value;
+    }
+
+    private static String message(Throwable error) {
+        if (error == null || error.getMessage() == null || error.getMessage().isBlank()) {
+            return "Bitte Eingaben prüfen und erneut versuchen.";
+        }
+        if (error instanceof ValidationError || error instanceof DuplicatePhoto
+            || error instanceof AlbumFull || error instanceof VersionConflict
+            || error instanceof AlbumNotFound || error instanceof PhotoNotFound
+            || error instanceof PersistenceError || error instanceof StorageError) {
+            return error.getMessage();
+        }
+        return "Unerwarteter Fehler: " + error.getMessage();
     }
 
     private static String escape(String value) {
         return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    private record AlbumPage(AlbumDetails details, PhotoPage page) {}
+
+    private record ImportResult(int imported, List<String> rejected) {
+        private ImportResult {
+            rejected = List.copyOf(rejected);
+        }
     }
 
     private final class PhotoRenderer extends DefaultListCellRenderer {
@@ -489,51 +714,12 @@ public final class Main {
             if (!(value instanceof PhotoView photo)) {
                 return label;
             }
-            String description = photo.description() == null || photo.description().isBlank()
-                ? "Keine Beschreibung" : photo.description();
             label.setText("<html><b>" + escape(photo.title()) + "</b><br>"
-                + escape(description) + "</html>");
+                + escape(descriptionOrDefault(photo.description())) + "</html>");
             label.setIconTextGap(12);
-            label.setIcon(loadIcon(photo));
+            label.setIcon(previewIcon(photo));
             label.setBackground(selected ? list.getSelectionBackground() : Color.WHITE);
             return label;
-        }
-
-        private ImageIcon loadIcon(PhotoView photo) {
-            if (photo.previewRef() == null) {
-                return placeholderIcon("SVG");
-            }
-            AlbumSummary album = selectedAlbum();
-            if (album == null) {
-                return placeholderIcon("Foto");
-            }
-            try {
-                byte[] bytes = photos.readPreview(album.id(), photo.previewRef());
-                BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
-                if (image == null) {
-                    return placeholderIcon("Foto");
-                }
-                BufferedImage scaled = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
-                Graphics2D graphics = scaled.createGraphics();
-                graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
-                    RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-                graphics.drawImage(image, 0, 0, 64, 64, null);
-                graphics.dispose();
-                return new ImageIcon(scaled);
-            } catch (IOException | RuntimeException error) {
-                return placeholderIcon("Foto");
-            }
-        }
-
-        private ImageIcon placeholderIcon(String text) {
-            BufferedImage image = new BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB);
-            Graphics2D graphics = image.createGraphics();
-            graphics.setColor(new Color(220, 220, 220));
-            graphics.fillRect(0, 0, 64, 64);
-            graphics.setColor(Color.DARK_GRAY);
-            graphics.drawString(text, 18, 36);
-            graphics.dispose();
-            return new ImageIcon(image);
         }
     }
 }

@@ -186,6 +186,18 @@ Dieses Protokoll hält fest, wie KI bei der Projektarbeit eingesetzt wurde und w
   Oberfläche wurden vermieden. Keine Commits, Tags oder GitHub-Aktionen ausgeführt.
 - **Überprüfung und Reviewstand** Lokaler Maven-Gesamtbuild wird geprüft; Teamreview steht aus.
 
+## PR #28 – UI-Review-Kommentare
+
+- **Aufgabe/Ziel** Fünf offene UI-Review-Kommentare zu blockierenden Aktionen, Sortierung und
+  seitenweisem Nachladen, SVG-Vorschauen und Mehrfachimport-Titeln bearbeiten.
+  [Arbeitsauftrag](docs/ai/prompts/28-ui-review.md).
+- **Werkzeug und Modell** Copilot SDK in VS Code; genaue Modellvariante nicht ausgewiesen.
+- **Ergebnis** Use-Case-Aufrufe und Vorschaulesen asynchron gemacht, Sortierauswahl ergänzt,
+  initial 100 und danach 50 Fotos beim Scrollen nachladen, SVGs sicher zu PNG-Vorschauen rendern
+  und den eingegebenen Titel bei Mehrfachimporten verwenden.
+- **Überprüfung und Reviewstand** Lokale Tests werden ausgeführt. Es wurden keine Commits,
+  Pushes oder Änderungen an GitHub-Review-Threads vorgenommen.
+
 ## Vorlage für künftige Einträge
 
 - **Issue oder PR** …

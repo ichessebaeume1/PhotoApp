@@ -7,11 +7,16 @@
   Dateisystem-Adapter, Anwendungsservices und UI. Daten werden unter `~/.photo-album`
   gespeichert und beim Start werden Staging-Reste sowie Papierkorb-Einträge wiederaufbereitet.
   Fachliche und technische Fehler werden in Dialogen verständlich angezeigt. (#23)
+- SVG-Dateien erhalten beim Import eine begrenzte PNG-Vorschau; Batik-Rendering deaktiviert
+  Skripte und externe Ressourcen und verwendet den abgesicherten XML-Parser.
 
 ### Fixed
 - Fotobeschreibungen werden in Fotoansichten mitgeliefert, angezeigt und beim Bearbeiten
   wieder im Eingabefeld vorbelegt. Albumaktionen verwenden nach Änderungen die aktuelle
   Albumversion, damit Umbenennen nicht sporadisch an einem veralteten Stand scheitert.
+- UI-Use-Cases und Vorschaulesen laufen asynchron; Fotos werden anfangs in 100er- und danach
+  in 50er-Seiten mit wählbarer Sortierung nachgeladen. Mehrfachimporte verwenden den eingegebenen
+  Titel für alle ausgewählten Fotos.
 - `FileAlbumRepository`: Alben werden als JSON im lokalen Dateisystem gespeichert, mit atomarem
   Schreiben, Album- und Namenssperren sowie Fehlerbehandlung für beschädigte Dateien. Speicherformat
   in ARCHITECTURE.md dokumentiert, Integrationstests mit `@TempDir`. (#22)

@@ -161,8 +161,9 @@ Importports um und teilen sich eine `StagingArea`, damit Prüfung, Hash und Abla
   geschrieben. Scheitert die Vorschau, wird auch das Original entfernt (keine halbe Ablage).
   Große Bilder werden für die Vorschau mit Subsampling gelesen.
 - **Aufnahmedatum:** Importzeitpunkt. Das entspricht A-05/AK-05.3 („zuletzt importierte zuerst“).
-- **SVG:** wird unverändert gespeichert, erhält aber keine Vorschau (`previewRef = null`), weil
-  Java SVG nicht ohne Zusatzbibliothek rendern kann. Die UI zeigt dafür einen Platzhalter.
+- **SVG:** wird unverändert gespeichert. Apache Batik rendert zusätzlich eine PNG-Vorschau
+  mit einer auf 320 px begrenzten Kante. Rendering und Validierung verwenden einen sicheren
+  XML-Parser; externe Ressourcen und Skripte sind deaktiviert.
 - **Seiten und Vorschauen:** `loadPage` sortiert über `Album.sort` in einer nicht gespeicherten
   Arbeitskopie (Regel bleibt in der Domäne) und schneidet die Seite aus. `readPreview` liefert nur
   Vorschauen, die laut `album.json` zum angefragten Album gehören.
