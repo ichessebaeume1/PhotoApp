@@ -3,6 +3,15 @@
 ## [Unreleased]
 
 ### Added
+- Swing-Benutzeroberfläche für Albumverwaltung und Fotoverwaltung; Main verdrahtet
+  Dateisystem-Adapter, Anwendungsservices und UI. Daten werden unter `~/.photo-album`
+  gespeichert und beim Start werden Staging-Reste sowie Papierkorb-Einträge wiederaufbereitet.
+  Fachliche und technische Fehler werden in Dialogen verständlich angezeigt. (#23)
+
+### Fixed
+- Fotobeschreibungen werden in Fotoansichten mitgeliefert, angezeigt und beim Bearbeiten
+  wieder im Eingabefeld vorbelegt. Albumaktionen verwenden nach Änderungen die aktuelle
+  Albumversion, damit Umbenennen nicht sporadisch an einem veralteten Stand scheitert.
 - `FileAlbumRepository`: Alben werden als JSON im lokalen Dateisystem gespeichert, mit atomarem
   Schreiben, Album- und Namenssperren sowie Fehlerbehandlung für beschädigte Dateien. Speicherformat
   in ARCHITECTURE.md dokumentiert, Integrationstests mit `@TempDir`. (#22)

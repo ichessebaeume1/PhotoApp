@@ -53,6 +53,19 @@ class PhotoApplicationServiceTest {
     }
 
     @Test
+    void photoDescriptionIsReturnedForDisplayAndCanBeUpdated() {
+        PhotoView added = service.addPhoto(new AddPhotoCommand(
+                albumId, new SourceRef(URI.create("file:///source.png")), "Titel", "Erste Beschreibung"));
+        assertEquals("Erste Beschreibung", added.description());
+
+        PhotoView updated = service.editPhotoMetadata(
+                albumId, added.id(), "Titel", "Neue Beschreibung", albums.findById(albumId).version());
+
+        assertEquals("Neue Beschreibung", updated.description());
+        assertEquals("Neue Beschreibung", albums.findById(albumId).photos().get(0).description());
+    }
+
+    @Test
     void duplicateIsRejectedBeforeStorageAndLeavesAlbumUnchanged() {
         Photo existing = new Photo(new UUID(0, 77), photos.hash, "stored/existing",
                 Instant.EPOCH, "Vorhanden", null);

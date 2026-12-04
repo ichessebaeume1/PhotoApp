@@ -139,7 +139,9 @@ public final class FilePhotoStorage implements PhotoStorage {
         int from = Math.min(request.offset(), sorted.size());
         int to = Math.min(from + request.limit(), sorted.size());
         List<PhotoView> views = sorted.subList(from, to).stream()
-                .map(photo -> new PhotoView(photo.id(), photo.title(), photo.previewRef()))
+                .map(photo -> new PhotoView(
+                    photo.id(), photo.title(), photo.description(), photo.previewRef()
+                ))
                 .toList();
         return new PhotoPage(views, request.offset(), to < sorted.size());
     }

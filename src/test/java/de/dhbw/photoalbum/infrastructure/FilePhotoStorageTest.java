@@ -133,6 +133,19 @@ class FilePhotoStorageTest {
     }
 
     @Test
+    void pagesIncludePhotoDescriptionsForTheUi() {
+        Photo photo = new Photo(new UUID(0, 1), "1".repeat(64), "photos/1",
+                NOW, "Mit Beschreibung", "Ein schöner Tag");
+        Album album = new Album(UUID.randomUUID(), "Album", null, 0, null, List.of(photo));
+        albums.save(album);
+
+        PhotoView view = storage.loadPage(album.id(),
+                new PhotoPageRequest(0, 10), SortOrder.NEWEST_FIRST).previews().get(0);
+
+        assertEquals("Ein schöner Tag", view.description());
+    }
+
+    @Test
     void alphabeticalOrderUsesTheTitle() {
         Album album = albumWithPhotos(3);
 
