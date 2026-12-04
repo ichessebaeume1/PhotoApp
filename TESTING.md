@@ -231,7 +231,13 @@ die Zeit über 2 Sekunden liegt, und gibt Betriebssystem, Java-Version und Teilz
 | Umgebung | Gesamt | Seite | Vorschauen lesen | dekodieren |
 |---|---|---|---|---|
 | lokal, Windows 11, Java 25 (4 Läufe) | 1,15–1,41 s | ca. 30 ms | 0,54–0,74 s | 0,59–0,67 s |
-| CI `ubuntu-latest`, Java 21 | wird aus dem Log des PR-Laufs nachgetragen (Zeile „NFA-01 Messung“) | | | |
+| **CI `ubuntu-latest` (Image ubuntu-26.04, 20261129.15.1), Java 21.0.13** | **0,29 s** | 4 ms | 192 ms | 95 ms |
+| CI `windows-latest` (windows-2025-vs2026, 20261129.326.1), Java 21.0.13 | 0,51 s | 1 ms | 119 ms | 390 ms |
+| CI `macos-latest` (macos-26-arm64, 20261130.0538.1), Java 21.0.13 | 0,25 s | 2 ms | 139 ms | 112 ms |
+
+Maßgeblich für AK-NFA-01.1 ist der Linux-Runner: 0,29 s bei einem Budget von 2 s (CI-Lauf
+[47351132462](https://github.com/ichessebaeume1/PhotoApp/actions/runs/47351132462), PR #29, 04.12.2026).
+Der Wert schwankt von Lauf zu Lauf; der Test gibt ihn bei jedem Lauf im Log aus.
 
 **Grenzen der Messung.** Die Zeit für das Zeichnen in Swing fehlt; sie kommt mit #23 hinzu.
 
