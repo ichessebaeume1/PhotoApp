@@ -82,14 +82,17 @@ Der Agent „Fotos aufräumen“ hat maximal vier Tools mit Freigabeprüfung im 
 nicht nur im Prompt: [KI-Entwurf/Tool-Liste](docs/design/KI.md), [ADR-004](docs/adr/ADR-004-ki.md).
 
 ## 6. Stand und offene Entscheidungen
-Vorhanden sind die Swing-Platzhalteroberfläche, die fachlichen Album-/Fotoregeln und die
+Vorhanden sind die Swing-Benutzeroberfläche, die fachlichen Album-/Fotoregeln und die
 Anwendungsservices für Albumverwaltung, Fotoimport, Vorschauen, Metadaten, Entfernen und
-Albumlöschung (#21). Services arbeiten ausschließlich gegen die Verträge für Use Cases, Ports
-und fachliche Fehler (#20). `FileAlbumRepository` speichert Alben im Dateisystem (#22, siehe
-Abschnitt 7), Fotoimport, Ablage, Vorschauen, Papierkorb und Wiederanlauf übernehmen die
-Dateisystem-Adapter aus #22. Die Anwendungslogik für UC-08 (`ManageTrashUseCase`: Wiederherstellungsregeln
-nach GR-08, automatische Bereinigung nach A-10) ist noch nicht umgesetzt. Die noch zu
-bestätigenden Annahmen und offenen Entwurfsfragen stehen unter
+Albumlöschung (#21). Die UI ruft ausschließlich Use-Case-Verträge auf und erhält die
+Fehler als verständliche Dialogmeldungen. Services arbeiten ausschließlich gegen die
+Verträge für Use Cases, Ports und fachliche Fehler (#20). `FileAlbumRepository` speichert
+Alben im Dateisystem (#22, siehe Abschnitt 7), Fotoimport, Ablage, Vorschauen, Papierkorb
+und Wiederanlauf übernehmen die Dateisystem-Adapter aus #22. Die Hauptklasse verdrahtet
+Adapter und Services und startet den Papierkorb-Wiederanlauf vor der Oberfläche (#23).
+Die Anwendungslogik für UC-08 (`ManageTrashUseCase`: Wiederherstellungsregeln nach GR-08,
+automatische Bereinigung nach A-10) ist noch nicht umgesetzt. Die noch zu bestätigenden
+Annahmen und offenen Entwurfsfragen stehen unter
 [Offene Entscheidungen](docs/design/OFFENE_ENTSCHEIDUNGEN.md). Das Teamreview steht aus.
 
 ## 7. Speicherformat der Albummetadaten
@@ -158,8 +161,9 @@ Importports um und teilen sich eine `StagingArea`, damit Prüfung, Hash und Abla
   geschrieben. Scheitert die Vorschau, wird auch das Original entfernt (keine halbe Ablage).
   Große Bilder werden für die Vorschau mit Subsampling gelesen.
 - **Aufnahmedatum:** Importzeitpunkt. Das entspricht A-05/AK-05.3 („zuletzt importierte zuerst“).
-- **SVG:** wird unverändert gespeichert, erhält aber keine Vorschau (`previewRef = null`), weil
-  Java SVG nicht ohne Zusatzbibliothek rendern kann. Die UI zeigt dafür einen Platzhalter.
+- **SVG:** wird unverändert gespeichert. Apache Batik rendert zusätzlich eine PNG-Vorschau
+  mit einer auf 320 px begrenzten Kante. Rendering und Validierung verwenden einen sicheren
+  XML-Parser; externe Ressourcen und Skripte sind deaktiviert.
 - **Seiten und Vorschauen:** `loadPage` sortiert über `Album.sort` in einer nicht gespeicherten
   Arbeitskopie (Regel bleibt in der Domäne) und schneidet die Seite aus. `readPreview` liefert nur
   Vorschauen, die laut `album.json` zum angefragten Album gehören.

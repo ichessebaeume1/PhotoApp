@@ -4,7 +4,6 @@ import de.dhbw.photoalbum.application.AddPhotoCommand;
 import de.dhbw.photoalbum.application.PhotoPage;
 import de.dhbw.photoalbum.application.PhotoPageRequest;
 import de.dhbw.photoalbum.application.PhotoView;
-import de.dhbw.photoalbum.application.SourceRef;
 import de.dhbw.photoalbum.application.StagedImage;
 import de.dhbw.photoalbum.application.StoredPhoto;
 import de.dhbw.photoalbum.application.error.AlbumNotFound;
@@ -174,6 +173,6 @@ public final class PhotoApplicationService implements AddPhotoUseCase, ManagePho
     }
 
     private static PhotoView view(Photo photo) {
-        return new PhotoView(photo.id(), photo.title(), photo.previewRef());
+        return new PhotoView(photo.id(), photo.title(), photo.description(), photo.previewRef());
     }
 }

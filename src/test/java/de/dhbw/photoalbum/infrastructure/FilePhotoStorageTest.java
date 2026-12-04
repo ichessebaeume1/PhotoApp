@@ -85,13 +85,17 @@ class FilePhotoStorageTest {
     }
 
     @Test
-    void svgIsStoredUnchangedWithoutPreview() throws IOException {
+    void svgIsStoredUnchangedAndGetsABoundedPreview() throws IOException {
         Path source = TestImages.svg(sourceDirectory, "grafik.svg");
 
         StoredPhoto stored = storage.store(stage(source));
 
-        assertNull(stored.previewRef());
+        assertNotNull(stored.previewRef());
         assertArrayEquals(Files.readAllBytes(source), Files.readAllBytes(dataDirectory.resolve(stored.storageRef())));
+        BufferedImage preview = ImageIO.read(dataDirectory.resolve(stored.previewRef()).toFile());
+        assertNotNull(preview);
+        assertTrue(preview.getWidth() <= FilePhotoStorage.PREVIEW_SIZE);
+        assertTrue(preview.getHeight() <= FilePhotoStorage.PREVIEW_SIZE);
     }
 
     @Test
@@ -130,6 +134,19 @@ class FilePhotoStorageTest {
         assertEquals(50, second.previews().size());
         assertFalse(second.hasMore());
         assertEquals("Foto 001", second.previews().get(49).title());
+    }
+
+    @Test
+    void pagesIncludePhotoDescriptionsForTheUi() {
+        Photo photo = new Photo(new UUID(0, 1), "1".repeat(64), "photos/1",
+                NOW, "Mit Beschreibung", "Ein schöner Tag");
+        Album album = new Album(UUID.randomUUID(), "Album", null, 0, null, List.of(photo));
+        albums.save(album);
+
+        PhotoView view = storage.loadPage(album.id(),
+                new PhotoPageRequest(0, 10), SortOrder.NEWEST_FIRST).previews().get(0);
+
+        assertEquals("Ein schöner Tag", view.description());
     }
 
     @Test

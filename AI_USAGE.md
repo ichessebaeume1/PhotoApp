@@ -173,6 +173,31 @@ Dieses Protokoll hält fest, wie KI bei der Projektarbeit eingesetzt wurde und w
     funktionieren als unter Linux und macOS.
 - **Überprüfung und Reviewstand** `mvnw clean verify` lokal grün (97 Tests). Erneutes Review ausstehend.
 
+## Issue #23 – Benutzeroberfläche und Release-Verdrahtung
+
+- **Aufgabe/Ziel** Die Swing-Platzhalteroberfläche durch eine nutzbare Album- und
+  Fotoverwaltung ersetzen, die vorhandenen Use-Cases verdrahten und Projektdokumentation
+  aktualisieren. [Arbeitsauftrag mit Kontext](docs/ai/prompts/23-ui-release.md).
+- **Werkzeug und Modell** Copilot SDK in VS Code; genaue Modellvariante nicht ausgewiesen.
+- **Ergebnis** Swing-Oberfläche mit Album- und Fotoaktionen, verständlicher Fehleranzeige,
+  lokaler Datenverdrahtung sowie aktualisiertem README und Changelog.
+- **Übernommene oder verworfene Vorschläge** Die UI greift ausschließlich über Use-Case-
+  Schnittstellen auf die Anwendung zu. Direkte Dateisystemzugriffe und Geschäftslogik in der
+  Oberfläche wurden vermieden. Keine Commits, Tags oder GitHub-Aktionen ausgeführt.
+- **Überprüfung und Reviewstand** Lokaler Maven-Gesamtbuild wird geprüft; Teamreview steht aus.
+
+## PR #28 – UI-Review-Kommentare
+
+- **Aufgabe/Ziel** Fünf offene UI-Review-Kommentare zu blockierenden Aktionen, Sortierung und
+  seitenweisem Nachladen, SVG-Vorschauen und Mehrfachimport-Titeln bearbeiten.
+  [Arbeitsauftrag](docs/ai/prompts/28-ui-review.md).
+- **Werkzeug und Modell** Copilot SDK in VS Code; genaue Modellvariante nicht ausgewiesen.
+- **Ergebnis** Use-Case-Aufrufe und Vorschaulesen asynchron gemacht, Sortierauswahl ergänzt,
+  initial 100 und danach 50 Fotos beim Scrollen nachladen, SVGs sicher zu PNG-Vorschauen rendern
+  und den eingegebenen Titel bei Mehrfachimporten verwenden.
+- **Überprüfung und Reviewstand** Lokale Tests werden ausgeführt. Es wurden keine Commits,
+  Pushes oder Änderungen an GitHub-Review-Threads vorgenommen.
+
 ## Vorlage für künftige Einträge
 
 - **Issue oder PR** …
