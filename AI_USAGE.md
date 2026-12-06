@@ -235,3 +235,9 @@ Dieses Protokoll hält fest, wie KI bei der Projektarbeit eingesetzt wurde und w
 - **Werkzeug:** Codex. Übernommen wurden der zentrale Metadatensatz bei Wiederverwendung und Tests mit echten lokalen Dateien.
 - **Verworfener Ansatz:** Mehrfaches Überschreiben derselben Metadaten in einzelnen Albumdateien. Ein Teilausfall könnte widersprüchliche Ansichten erzeugen.
 - **Teamreview:** Kapazitätsentscheidung, Bestandsdaten und Wiederherstellung geteilter Fotos prüfen.
+
+## Issue #13 – Risikoanalyse und Release-Entscheidung (Block 6)
+
+- **Aufgabe/Ziel** Risiken, Freigabekriterien, Rollout, Migration, Rücksicherung und KI-Governance für die lokale Desktop-Anwendung dokumentieren.
+- **Werkzeug** OpenAI Codex. Geprüfte Quellen sind Issue #13, die Dokumentation und Tests auf `c71a702` sowie der zugehörige GitHub-Actions-Lauf.
+- **Ergebnis** [RISK_ANALYSIS.md](RISK_ANALYSIS.md) enthält eine begründete Bewertung. Die endgültige Entscheidung und das Review liegen beim Team.
